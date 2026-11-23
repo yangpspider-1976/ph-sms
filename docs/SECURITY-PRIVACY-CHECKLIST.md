@@ -52,3 +52,27 @@ package's engine requirement.
 Reproduce a version inventory with `npm ls --all --json`; review the lockfile
 alongside a release-specific vulnerability scan. No claim that the dependency
 tree is free of vulnerabilities has been made.
+
+### Dependency scan, 2026-11-23
+
+`npm audit` reported 12 advisories: 1 critical, 4 high, 7 moderate. The critical
+one was `next` 16.3.5, which had several advisories, three of them remote code
+execution. `npm audit fix`, within the declared ranges, updated:
+
+| Package | From | To |
+|---|---|---|
+| next | 16.3.5 | 16.4.6 |
+| sharp (via next) | 0.35.4 | 0.35.5 |
+| zod | 4.6.5 | 4.6.7 |
+| nodemailer | 10.0.10 | 10.6.1 |
+| vitest, vite (development only) | 5.0.1, 8.3.0 | 5.1.1, 8.3.8 |
+| source-map-js (build only) | 1.2.1 | 1.2.4 |
+
+Accepted exception: 4 moderate advisories remain through `drizzle-kit` →
+`@esbuild-kit/*` → `esbuild` ≤0.24.2
+([GHSA-67mh-4wv8-2f99](https://github.com/advisories/GHSA-67mh-4wv8-2f99),
+esbuild's development server answering cross-origin requests). `drizzle-kit` runs
+migrations at build time only, is never deployed, and does not start esbuild's
+development server. npm's only offered fix is a breaking downgrade to
+`drizzle-kit` 0.18.1, so the exception stands until an upstream release removes
+`@esbuild-kit`. Re-run the scan for each release.

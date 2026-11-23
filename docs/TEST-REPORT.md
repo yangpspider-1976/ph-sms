@@ -1,7 +1,11 @@
 # Test report
 
-Updated 2026-11-20 (Asia/Manila), based on actual local runs, after the review
-fixes of 2026-11-19 (see [FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md), REV-01 to REV-06).
+Updated 2026-11-23 (Asia/Manila), based on actual local runs. Every check below
+was run again after packages with known security problems were updated, Next.js
+16.3.5 to 16.4.6 among them (see the dependency scan in
+[SECURITY-PRIVACY-CHECKLIST.md](SECURITY-PRIVACY-CHECKLIST.md)). The 2026-11-20
+runs followed the review fixes of 2026-11-19 (see
+[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md), REV-01 to REV-06).
 
 | Check | Result |
 |---|---|
@@ -63,14 +67,15 @@ zones Asia/Seoul and America/Los_Angeles while input remains Manila time.
 
 Initial browser failures exposed ambiguous old Message/Pipeline selectors and
 an outdated case-sensitive inquiry-confirmation assertion; those tests were
-updated to the new controls/wording. The final complete rerun passed all 84.
+updated to the new controls/wording. The final complete rerun passed all 85.
 
 ## What this does not prove
 
 - Gideon's guide acceptance or business-owner design approval.
 - Real phone/carrier delivery, partner throughput, provider charging, payment
   settlement or SMTP delivery; those integrations remain deferred.
-- Independent penetration testing, a dependency vulnerability audit, legal/privacy
+- Independent penetration testing, an independent dependency review (only the
+  automated `npm audit` scan of 2026-11-23 was run), legal/privacy
   approval, manual screen-reader use or physical-device testing.
 - Managed-provider restore, production rollback, monitoring delivery or on-call
   response; the new documents specify the later procedures and acceptance gates.
