@@ -35,7 +35,7 @@ open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 | ID | State / owner | Required next evidence |
 |---|---|---|
 | ENV-01 | Existing local `ph_sms` database is WIN1252; engineering/environment owner | Move preserved data to UTF-8 before saving Korean text there. This change did not reset or replace that database. Additive migration was applied; isolated test databases are UTF-8. |
-| UAT-01 | Gideon: pending | Try the two new steps in the supplied testing guide and complete [UAT-CHECKLIST.md](UAT-CHECKLIST.md) |
+| UAT-01 | Gideon: pending (updated guide sent 2026-11-23) | Run the new Tests 17–19 and the changed steps in Tests 3, 5, 10 and 11 of the 20 November testing guide, and complete [UAT-CHECKLIST.md](UAT-CHECKLIST.md) |
 | DESIGN-01 | Business owner: pending | Accept or return feedback on the design, including new pages |
 | A11Y-01 | Human accessibility review: pending | Real device and screen-reader review; automated axe/responsive tests are not a manual audit |
 | LIVE-01 | Explicitly deferred by user | Provider contracts/integrations, commercial/privacy approval, managed infrastructure, external email/alerts and sandbox UAT; see [implementation progress](../IMPLEMENTATION_STATUS.md) |
