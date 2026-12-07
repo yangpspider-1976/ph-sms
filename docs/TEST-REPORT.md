@@ -1,7 +1,9 @@
 # Test report
 
-Updated 2026-11-23 (Asia/Manila), based on actual local runs. Every check below
-was run again after packages with known security problems were updated, Next.js
+Updated 2026-12-07 (Asia/Manila), based on actual local runs. Every check below
+was run again for the message-counter fix (UI-01 in
+[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)), on a clean copy of the
+committed code with fresh test databases. On 2026-11-23 they were run after packages with known security problems were updated, Next.js
 16.3.5 to 16.4.6 among them (see the dependency scan in
 [SECURITY-PRIVACY-CHECKLIST.md](SECURITY-PRIVACY-CHECKLIST.md)). The 2026-11-20
 runs followed the review fixes of 2026-11-19 (see

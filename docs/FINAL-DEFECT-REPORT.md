@@ -28,6 +28,7 @@ open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 | REV-03 | Found in review: the review showed the first five messages, not the longest (MSG-03) | The longest message is always among the samples, marked; tested |
 | REV-04 | Found in review: a personalized test send failed unless the member's number was a saved contact | Filled from the receiving member's contact, or their profile name for the name fields; a missing custom field is refused with its own message; tested |
 | REV-05 | Found in review: the send page estimated with the built-in price, not the admin's | The page reads the settings in force, as the quote does |
+| UI-01 | Found in the testing-guide run of 2026-11-23 (Test 3 step 5): the message counter counted an emoji as one character, though the SMS, its segments and its price count two | The Send SMS counter, its phone preview and the template form show the units the SMS uses; the guide's wording for that step was corrected |
 | REV-06 | Found in review: smaller gaps | CONSENT_MISSING shown by its label; Emails page labels styled; its reset no longer loads both dictionaries in the browser; the acceptance checklist names the current guide |
 
 ## Open limitations and acceptance work
