@@ -1,8 +1,10 @@
 import "@/server/load-env";
-import { eq, ne, or, isNull, sql } from "drizzle-orm";
+import { and, eq, ne, or, isNull, sql } from "drizzle-orm";
 import { db, client } from "@/server/db";
 import {
   contacts,
+  campaignDrafts,
+  abuseComplaints,
   importRows,
   messageItems,
   quotes,
@@ -140,9 +142,8 @@ async function rotateContacts(): Promise<number> {
           numberHash: numberHash(plain),
           numberEncrypted: encrypt(plain),
           keyVersion: currentKeyVersion(),
-          updatedAt: new Date(),
         })
-        .where(eq(contacts.id, row.id));
+        .where(and(eq(contacts.id, row.id), eq(contacts.numberEncrypted, row.numberEncrypted)));
       moved += 1;
     }
   }
@@ -228,14 +229,14 @@ async function rotateVerifiedMobiles(): Promise<number> {
 /** Quote snapshots are encrypted JSON; only the data key applies. */
 async function rotateQuotes(): Promise<number> {
   let moved = 0;
-  const batch = await db.select().from(quotes).limit(5000);
+  const batch = await db.select().from(quotes).where(sql`${quotes.recipientSnapshot} <> ''`).limit(5000);
   for (const row of batch) {
     try {
       const rekeyed = reencrypt(row.recipientSnapshot);
       await db
         .update(quotes)
         .set({ recipientSnapshot: rekeyed, messageSnapshot: row.messageSnapshot ? reencrypt(row.messageSnapshot) : null })
-        .where(eq(quotes.id, row.id));
+        .where(and(eq(quotes.id, row.id), eq(quotes.recipientSnapshot, row.recipientSnapshot)));
       moved += 1;
     } catch {
       // Unreadable under either key: leave it. Quotes expire quickly.
@@ -250,6 +251,16 @@ export async function rotateKeys(): Promise<RotationSummary> {
   // rows still hold the OLD hash. Rotating contacts first would move the
   // target before the lookup, and every opt-out would be left behind.
   const suppressionCount = await rotateSuppressions();
+  const complaints = await db.select().from(abuseComplaints);
+  for (const item of complaints) {
+    await db.update(abuseComplaints).set({ detailEncrypted: reencrypt(item.detailEncrypted) })
+      .where(and(eq(abuseComplaints.reference, item.reference), eq(abuseComplaints.detailEncrypted, item.detailEncrypted)));
+  }
+  const drafts = await db.select().from(campaignDrafts);
+  for (const draft of drafts) {
+    await db.update(campaignDrafts).set({ payload: reencrypt(draft.payload) })
+      .where(and(eq(campaignDrafts.id, draft.id), eq(campaignDrafts.payload, draft.payload)));
+  }
 
   return {
     suppressions: suppressionCount,

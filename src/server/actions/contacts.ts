@@ -39,7 +39,16 @@ function mappingFrom(formData: FormData): Array<ContactField | null> | undefined
 
 /** Uploads and previews a CSV. Nothing is added to the contact list yet. */
 export async function uploadContactsAction(formData: FormData): Promise<ImportActionResult> {
-  const auth = await authorize("contacts.manage");
+  return previewUpload(formData, "contacts.manage");
+}
+
+/** Senders may preview their own list without being able to modify contacts. */
+export async function previewSendUploadAction(formData: FormData): Promise<ImportActionResult> {
+  return previewUpload(formData, "campaign.send");
+}
+
+async function previewUpload(formData: FormData, permission: "contacts.manage" | "campaign.send"): Promise<ImportActionResult> {
+  const auth = await authorize(permission);
   if (!auth.ok) return { ok: false, message: auth.error.message, code: auth.error.code };
 
   const limit = await checkRateLimit("upload", auth.ctx.org.organizationId);

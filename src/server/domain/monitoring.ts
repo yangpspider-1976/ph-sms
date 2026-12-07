@@ -9,6 +9,7 @@ export const ALERT_RULES = [
   { check: "paused_campaigns", severity: "warning", href: "/admin/activity" },
   { check: "frozen_accounts", severity: "warning", href: "/admin/credits" },
   { check: "rejected_payment_events_24h", severity: "warning", href: "/admin/credits" },
+  { check: "delivery_failure_rate", severity: "warning", href: "/admin/activity" },
   { check: "failed_jobs", severity: "warning", href: "/admin/activity" },
   { check: "key_rotation", severity: "warning", href: "/admin/settings" },
   { check: "live_readiness_gaps", severity: "critical", href: "/admin/settings" },

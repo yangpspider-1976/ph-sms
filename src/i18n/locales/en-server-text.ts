@@ -323,6 +323,11 @@ export const enServerText = {
   senderNoLongerApproved: "That sender identity is no longer approved. Review the send again.",
   allOptedOut:
     "Every recipient on this quote has since opted out, so there is nothing to send.",
+  draftChanged: "This draft changed in another tab or has already been sent. Reopen it from Campaigns.",
+  adjustmentRefused: "Check the available balance. This debit cannot use credits held for a send.",
+  platformReviewRequired: "This campaign requires review by a platform administrator.",
+  dailySpendExceeded: "This send exceeds your daily spending limit. Reduce its cost or contact support.",
+  monthlySpendExceeded: "This send exceeds your monthly spending limit. Reduce its cost or contact support.",
   creditShort: "Your available credit does not cover this send. Top up and review again.",
   sendingFrozen: "Sending is frozen on this account. Contact support.",
   alreadySubmitted: "That request has already been submitted.",

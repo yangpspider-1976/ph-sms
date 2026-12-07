@@ -1,9 +1,11 @@
+import { enServerText } from "@/i18n/locales/en-server-text";
 import { notFound } from "next/navigation";
 import { requireOrgContext } from "@/server/auth/context";
 import { dispatchDueOnVisit } from "@/server/jobs/dispatch-after-response";
 import { isUuid } from "@/server/uuid";
 import {
   campaignSummaryForOrg,
+  campaignCreditSummary,
   getCampaignForOrg,
   listCampaignItemsForOrg,
 } from "@/server/domain/campaigns";
@@ -70,13 +72,16 @@ export default async function CampaignDetailPage({
   // counts and items are scoped the same way, so they start alongside the
   // campaign instead of waiting for it — for someone else's id they match no
   // rows, and the page is "not found" all the same.
-  const [campaign, counts, items] = await Promise.all([
+  const [campaign, counts, items, credits] = await Promise.all([
     getCampaignForOrg(id, orgId),
     campaignSummaryForOrg(id, orgId),
     listCampaignItemsForOrg(id, orgId),
+    campaignCreditSummary(id, orgId),
   ]);
   if (!campaign) notFound();
 
+  const requested = Math.max(campaign.requestedCount, campaign.includedCount +
+    Object.values(campaign.exclusions).reduce((sum, count) => sum + count, 0));
   const stoppable = ["SCHEDULED", "QUEUED", "PROCESSING", "PAUSED_REVIEW"].includes(
     campaign.status,
   );
@@ -128,7 +133,7 @@ export default async function CampaignDetailPage({
         <div className="mb-5">
           <Notice tone="warning" title={t.campaignDetail.heldTitle}>
             {localizeServerText(campaign.approvalReason, t) ?? t.campaignDetail.heldFallback}{" "}
-            {t.campaignDetail.heldBody}
+            {campaign.platformReview ? localizeServerText(enServerText.platformReviewRequired, t) : t.campaignDetail.heldBody}
           </Notice>
         </div>
       ) : null}
@@ -213,7 +218,7 @@ export default async function CampaignDetailPage({
                       {item.excludedReason
                         ? ((t.exportFiles.rejectionReasons as Record<string, string>)[item.excludedReason] ??
                           item.excludedReason)
-                        : (item.errorCode ?? "—")}
+                        : (item.errorCategory ?? "—")}
                     </td>
                   </tr>
                 ))}
@@ -233,16 +238,21 @@ export default async function CampaignDetailPage({
             <h2 className="card-title">{t.campaignDetail.detailsTitle}</h2>
             <dl className="mt-2">
               <DetailRow label={t.campaignDetail.rowSender} value={campaign.senderValueSnapshot} />
-              <DetailRow label={t.campaignDetail.rowRequested} value={campaign.requestedCount} />
+              <DetailRow label={t.campaignDetail.rowRequested} value={requested} />
               <DetailRow
                 label={t.campaignDetail.rowExcluded}
                 value={
-                  campaign.requestedCount -
+                  requested -
                   campaign.includedCount +
                   counts.excluded +
                   counts.cancelled
                 }
               />
+              <DetailRow label={t.status.ledger.RESERVE} value={formatCentavos(credits.reserved)} />
+              <DetailRow label={t.status.ledger.RELEASE} value={formatCentavos(credits.released)} />
+              <DetailRow label={t.credits.heldForSends} value={formatCentavos(credits.held)} />
+              <DetailRow label={t.reports.charged} value={formatCentavos(counts.charged)} />
+              <DetailRow label={t.status.ledger.REFUND} value={formatCentavos(credits.refunded)} />
               <DetailRow label={t.campaignDetail.rowIncluded} value={campaign.includedCount} />
               <DetailRow
                 label={t.campaignDetail.rowSegmentsEach}

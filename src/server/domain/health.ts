@@ -218,7 +218,18 @@ export async function healthReport(): Promise<HealthReport> {
     });
   }
 
-  const gaps = [...liveReadinessGaps(), ...liveConfigGaps(await getEffectiveConfig())];
+  const config = await getEffectiveConfig();
+  const [outcomes] = await db.select({
+    total: sql<number>`count(*)::int`,
+    failed: sql<number>`count(*) filter (where ${messageItems.submissionStatus} = 'REJECTED' or ${messageItems.deliveryStatus} in ('EXPIRED', 'UNDELIVERED'))::int`,
+  }).from(messageItems).where(and(
+    gt(messageItems.submittedAt, sql`now() - interval '24 hours'`),
+    sql`(${messageItems.submissionStatus} = 'REJECTED' or ${messageItems.deliveryStatus} in ('DELIVERED','EXPIRED','UNDELIVERED'))`,
+  ));
+  const percent = outcomes!.total ? outcomes!.failed * 100 / outcomes!.total : 0;
+  checks.push({ name: "delivery_failure_rate", status: outcomes!.total && percent >= config.failureRatePercent ? "degraded" : "ok",
+    value: `${percent.toFixed(1)}%`, detail: `${outcomes!.failed} / ${outcomes!.total} · 24h` });
+  const gaps = [...liveReadinessGaps(), ...liveConfigGaps(config)];
   checks.push({
     name: "live_readiness_gaps",
     // Outstanding gaps are expected outside LIVE, and a problem inside it.

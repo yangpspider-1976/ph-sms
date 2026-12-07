@@ -98,7 +98,7 @@ export class SmtpMailer implements Mailer {
       text: url ? `${message.body}\n\n${url}` : message.body,
     });
 
-    await new SinkMailer().send(message, tx);
+    await new SinkMailer().send(message.link?.startsWith("/reset-password?") ? { ...message, link: null } : message, tx);
   }
 }
 

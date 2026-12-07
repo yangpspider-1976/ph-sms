@@ -11,11 +11,15 @@ export function LimitsForm({
   organizationId,
   daily,
   monthly,
+  dailyCredit,
+  monthlyCredit,
   usingDefaults,
 }: {
   organizationId: string;
   daily: number;
   monthly: number;
+  dailyCredit: number | null;
+  monthlyCredit: number | null;
   usingDefaults: boolean;
 }) {
   const t = useT();
@@ -62,6 +66,12 @@ export function LimitsForm({
             defaultValue={monthly}
           />
         </div>
+        <label className="field-label">{t.adminExtra.dailyCredit}
+          <Input name="dailyCredit" type="number" min={0} defaultValue={dailyCredit ?? ""} />
+        </label>
+        <label className="field-label">{t.adminExtra.monthlyCredit}
+          <Input name="monthlyCredit" type="number" min={0} defaultValue={monthlyCredit ?? ""} />
+        </label>
         <Button type="submit" variant="secondary" size="sm" className="py-2.5" disabled={pending}>
           {pending ? t.common.saving : t.adminExtra.updateLimits}
         </Button>

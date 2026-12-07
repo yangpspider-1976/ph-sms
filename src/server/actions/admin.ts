@@ -1,15 +1,18 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/server/db";
-import { notifications, organizations, senderIdentities, wallets } from "@/server/db/schema";
+import { campaigns, ledgerEntries, notifications, organizations, senderIdentities, wallets } from "@/server/db/schema";
+import { ApprovalError, approveCampaign, rejectCampaign } from "@/server/domain/approval";
+import { stopCampaign } from "@/server/jobs/dispatch";
+import { dispatchAfterResponse } from "@/server/jobs/dispatch-after-response";
 import { requirePlatformAdmin } from "@/server/auth/context";
 import { recordAudit } from "@/server/audit";
 import { addSuppression } from "@/server/domain/suppression";
 import { normalizePhone, splitPastedNumbers } from "@/server/domain/phone";
-import { ensureWallet, postPurchase } from "@/server/domain/wallet";
+import { debitWallet, ensureWallet, postPurchase, WalletError } from "@/server/domain/wallet";
 import { MOCK_DEFAULTS } from "@/server/config";
 import { demoFeaturesEnabled } from "@/server/env";
 import { isUuid } from "@/server/uuid";
@@ -294,11 +297,15 @@ export async function updateLimitsAction(formData: FormData): Promise<AdminResul
   const parsed = z
     .object({
       organizationId: z.string().uuid(),
+      dailyCredit: z.coerce.number().int().nonnegative().nullable().optional(),
+      monthlyCredit: z.coerce.number().int().nonnegative().nullable().optional(),
       daily: z.coerce.number().int().positive().max(1_000_000),
       monthly: z.coerce.number().int().positive().max(10_000_000),
     })
     .safeParse({
       organizationId: formData.get("organizationId"),
+      dailyCredit: formData.has("dailyCredit") ? formData.get("dailyCredit") || null : undefined,
+      monthlyCredit: formData.has("monthlyCredit") ? formData.get("monthlyCredit") || null : undefined,
       daily: formData.get("daily"),
       monthly: formData.get("monthly"),
     });
@@ -312,6 +319,8 @@ export async function updateLimitsAction(formData: FormData): Promise<AdminResul
     await tx
       .update(organizations)
       .set({
+        dailyCreditLimit: parsed.data.dailyCredit,
+        monthlyCreditLimit: parsed.data.monthlyCredit,
         dailyDestinationLimit: parsed.data.daily,
         monthlyDestinationLimit: parsed.data.monthly,
         updatedAt: new Date(),
@@ -326,7 +335,7 @@ export async function updateLimitsAction(formData: FormData): Promise<AdminResul
         actorKind: "PLATFORM_ADMIN",
         objectType: "organization",
         objectId: parsed.data.organizationId,
-        metadata: { daily: parsed.data.daily, monthly: parsed.data.monthly },
+        metadata: { ...parsed.data },
       },
       tx,
     );
@@ -334,6 +343,68 @@ export async function updateLimitsAction(formData: FormData): Promise<AdminResul
 
   revalidatePath("/admin/customers");
   return { ok: true, message: enServerText.limitsUpdated };
+}
+
+/** Operator decisions always use the separately authenticated platform-admin surface. */
+export async function operateCampaignAction(id: string, operation: "approve" | "reject" | "stop" | "note", reason: string): Promise<AdminResult> {
+  const admin = await requirePlatformAdmin();
+  const note = z.string().trim().min(1).max(300).safeParse(reason);
+  if (!isUuid(id) || !note.success || !["approve", "reject", "stop", "note"].includes(operation))
+    return { ok: false, message: enServerText.decisionNotValid };
+  const [campaign] = await db.select().from(campaigns).where(eq(campaigns.id, id));
+  if (!campaign) return { ok: false, message: enServerText.campaignNotFound };
+  const args = { organizationId: campaign.organizationId, campaignId: id, approverUserId: admin.id, platformAdmin: true };
+  try {
+    if (operation === "approve") {
+      await approveCampaign({ ...args, allowSelfApproval: false, note: note.data });
+      dispatchAfterResponse();
+    }
+    if (operation === "reject") await rejectCampaign({ ...args, reason: note.data });
+    if (operation === "stop") await stopCampaign(id, campaign.organizationId, { id: admin.id, kind: "PLATFORM_ADMIN", note: note.data });
+  } catch (e) {
+    if (e instanceof ApprovalError) return { ok: false, message: e.message };
+    throw e;
+  }
+  if (operation === "note") await recordAudit({ action: "admin.campaign_note", actorKind: "PLATFORM_ADMIN", actorUserId: admin.id,
+    organizationId: campaign.organizationId, objectType: "campaign", objectId: id, metadata: { operation, note: note.data } });
+  revalidatePath("/admin/activity");
+  return { ok: true, message: enServerText.saved };
+}
+
+/** Every operator credit entry has a stable request key and a recorded reason. */
+export async function recordCreditAction(form: FormData): Promise<AdminResult> {
+  const admin = await requirePlatformAdmin();
+  const result = z.object({
+    organizationId: z.uuid(), key: z.uuid(), type: z.enum(["ADJUSTMENT", "PROMOTION", "EXPIRY"]),
+    amount: z.coerce.number().int().min(-2147483647).max(2147483647).refine(value => value !== 0),
+    reason: z.string().trim().min(1).max(300),
+  }).safeParse(Object.fromEntries(form));
+  if (!result.success) return { ok: false, message: enServerText.requestNotValid };
+  const { organizationId, key, type, amount, reason } = result.data;
+  if ((type === "PROMOTION" && amount < 0) || (type === "EXPIRY" && amount > 0))
+    return { ok: false, message: enServerText.requestNotValid };
+  const operationRef = `operator:${admin.id}:${key}`;
+  try {
+    return await db.transaction(async tx => {
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${operationRef}, 0))`);
+      const [prior] = await tx.select().from(ledgerEntries).where(eq(ledgerEntries.operationRef, operationRef));
+      if (prior) {
+        const same = prior.organizationId === organizationId && prior.amountCentavos === amount && prior.type === type && prior.reason === reason;
+        return { ok: same, message: same ? enServerText.saved : enServerText.requestKeyReused };
+      }
+      const [org] = await tx.select({ id: organizations.id }).from(organizations).where(eq(organizations.id, organizationId));
+      if (!org) return { ok: false, message: enServerText.accountNotFound };
+      const entry = { organizationId, amountCentavos: Math.abs(amount), actorUserId: admin.id, operationRef, reason };
+      if (amount > 0) await postPurchase(tx, { ...entry, type: type === "PROMOTION" ? type : "ADJUSTMENT" });
+      else await debitWallet(tx, { ...entry, type: type === "EXPIRY" ? type : "ADJUSTMENT" });
+      await recordAudit({ actorUserId: admin.id, actorKind: "PLATFORM_ADMIN", action: "admin.credit_entry",
+        organizationId, objectType: "wallet", objectId: organizationId, metadata: { amount, type, reason, operationRef } }, tx);
+      return { ok: true, message: enServerText.saved };
+    });
+  } catch (error) {
+    if (error instanceof WalletError) return { ok: false, message: enServerText.adjustmentRefused };
+    throw error;
+  }
 }
 
 /** Lifts a sending freeze once an operator has settled the debt. */

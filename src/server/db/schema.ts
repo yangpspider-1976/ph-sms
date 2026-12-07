@@ -178,6 +178,9 @@ export const organizations = pgTable(
     websiteUrl: text("website_url"),
     contactName: text("contact_name"),
     contactPhone: text("contact_phone"),
+    expectedMonthlyMessages: integer("expected_monthly_messages"),
+    dailyCreditLimit: bigint("daily_credit_limit", { mode: "number" }),
+    monthlyCreditLimit: bigint("monthly_credit_limit", { mode: "number" }),
     intendedUsage: text("intended_usage"),
     /** Null = platform default from configuration. */
     dailyDestinationLimit: integer("daily_destination_limit"),
@@ -504,6 +507,26 @@ export const importRows = pgTable(
 /* Templates and quotes                                                       */
 /* -------------------------------------------------------------------------- */
 
+export const abuseComplaints = pgTable("abuse_complaints", {
+  reference: text("reference").primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  detailEncrypted: text("detail_encrypted").notNull(),
+  status: text("status").$type<"OPEN" | "REVIEWING" | "RESOLVED">().notNull().default("OPEN"),
+  assignedTo: uuid("assigned_to").references(() => users.id, { onDelete: "set null" }),
+  createdAt: now(),
+  updatedAt: updated(),
+}, t => [index("abuse_complaints_status_idx").on(t.status, t.updatedAt)]);
+
+export const campaignDrafts = pgTable("campaign_drafts", {
+  id: uuid("id").primaryKey(),
+  organizationId: uuid("organization_id").notNull().references(() => organizations.id, { onDelete: "cascade" }),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  payload: text("payload").notNull(),
+  version: integer("version").notNull().default(1),
+  updatedAt: updated(),
+}, t => [index("campaign_drafts_owner_idx").on(t.organizationId, t.userId)]);
+
 export const templates = pgTable(
   "templates",
   {
@@ -561,6 +584,7 @@ export const quotes = pgTable(
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
     consumedByCampaignId: uuid("consumed_by_campaign_id"),
     isTestSend: boolean("is_test_send").notNull().default(false),
+    platformReview: boolean("platform_review").notNull().default(false),
     /** Decided by content checks at quote time; carried into the campaign. */
     requiresApproval: boolean("requires_approval").notNull().default(false),
     approvalReason: text("approval_reason"),
@@ -601,6 +625,7 @@ export const campaigns = pgTable(
     includedCount: integer("included_count").notNull(),
     exclusions: jsonb("exclusions").$type<Record<string, number>>().notNull(),
     isTestSend: boolean("is_test_send").notNull().default(false),
+    platformReview: boolean("platform_review").notNull().default(false),
     /** Set when content checks flag a campaign; cleared by an approver. */
     requiresApproval: boolean("requires_approval").notNull().default(false),
     approvalReason: text("approval_reason"),
@@ -911,6 +936,7 @@ export const inquiries = pgTable(
     contactName: text("contact_name").notNull(),
     contactEmail: text("contact_email").notNull(),
     contactPhone: text("contact_phone"),
+    monthlyForecast: integer("monthly_forecast"),
     estimatedVolume: integer("estimated_volume").notNull(),
     frequency: text("frequency").notNull(),
     purpose: messagePurpose("purpose").notNull(),

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/server/db";
-import { campaigns, messageItems } from "@/server/db/schema";
+import { campaigns, messageItems, ledgerEntries, reservations } from "@/server/db/schema";
 
 /**
  * Scoped campaign reads.
@@ -80,6 +80,19 @@ export async function listCampaignItemsForOrg(
       ),
     )
     .limit(limit);
+}
+
+export async function campaignCreditSummary(campaignId: string, organizationId: string) {
+  const [reservation] = await db.select({
+    reserved: sql<number>`coalesce(sum(${reservations.amountCentavos}), 0)`.mapWith(Number),
+    released: sql<number>`coalesce(sum(${reservations.releasedCentavos}), 0)`.mapWith(Number),
+    held: sql<number>`coalesce(sum(${reservations.amountCentavos} - ${reservations.releasedCentavos} - ${reservations.capturedCentavos}), 0)`.mapWith(Number),
+  }).from(reservations).where(and(eq(reservations.organizationId, organizationId), eq(reservations.campaignId, campaignId)));
+  const [refund] = await db.select({
+    refunded: sql<number>`coalesce(sum(${ledgerEntries.amountCentavos}), 0)`.mapWith(Number),
+  }).from(ledgerEntries).where(and(eq(ledgerEntries.organizationId, organizationId),
+    eq(ledgerEntries.campaignId, campaignId), eq(ledgerEntries.type, "REFUND")));
+  return { ...reservation!, refunded: refund!.refunded };
 }
 
 export async function campaignSummaryForOrg(campaignId: string, organizationId: string) {

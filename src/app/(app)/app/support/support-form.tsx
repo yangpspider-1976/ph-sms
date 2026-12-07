@@ -64,6 +64,7 @@ export function SupportForm() {
             <option value="DELIVERY">{t.supportPage.categoryDelivery}</option>
             <option value="BILLING">{t.supportPage.categoryBilling}</option>
             <option value="ACCOUNT">{t.supportPage.categoryAccount}</option>
+            <option value="ABUSE">{t.supportPage.categoryAbuse}</option>
             <option value="SENDER_ID">{t.supportPage.categorySenderId}</option>
             <option value="OTHER">{t.supportPage.categoryOther}</option>
           </Select>

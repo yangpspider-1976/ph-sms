@@ -6,6 +6,7 @@ import { payments, paymentEvents } from "@/server/db/schema";
 import { MockPaymentProvider, findPackage } from "@/server/providers/payments";
 import { hmacHex } from "@/server/security/crypto";
 import { getWallet, reserveFunds } from "./wallet";
+import { saveCatalog } from "./package-catalog";
 import { ingestPaymentEvent, reconcilePayment, startCheckout } from "./payments";
 
 /**
@@ -42,6 +43,18 @@ function paidPayload(reference: string, overrides: Record<string, unknown> = {})
 
 let tenant: Tenant;
 let provider: MockPaymentProvider;
+
+it("preserves purchased terms and refuses checkout from a superseded catalog", async () => {
+  const original = await checkout();
+  const newOffer = [{ ...PKG, amountCentavos: 4200, creditCentavos: 4300 }];
+  expect(await saveCatalog(newOffer, 0, tenant.userId)).toBe(true);
+  expect(await saveCatalog([], 0, tenant.userId)).toBe(false);
+  await expect(startCheckout({ ...tenant, packageCode: PKG.code, provider, catalogVersion: 0 })).rejects.toThrow(/changed/);
+  const next = await startCheckout({ ...tenant, packageCode: PKG.code, provider, catalogVersion: 1 });
+  const rows = await db.select().from(payments);
+  expect(rows.find(p => p.id === original.paymentId)?.creditCentavos).toBe(PKG.creditCentavos);
+  expect(rows.find(p => p.id === next.paymentId)).toMatchObject({ amountCentavos: 4200, creditCentavos: 4300 });
+});
 
 async function checkout() {
   return startCheckout({

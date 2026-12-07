@@ -1,7 +1,7 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { type DbOrTx } from "@/server/db";
-import { quotaBuckets, quotaReservations } from "@/server/db/schema";
+import { campaigns, quotaBuckets, quotaReservations, reservations } from "@/server/db/schema";
 import { manilaDayKey, manilaMonthKey, type AppConfig } from "@/server/config";
 import { enServerText } from "@/i18n/locales/en-server-text";
 
@@ -37,6 +37,35 @@ export function limitsFor(
     daily: overrides?.daily ?? config.dailyDestinationQuota,
     monthly: overrides?.monthly ?? config.monthlyDestinationQuota,
   };
+}
+
+/** Called after reserveFunds has locked the organization's wallet for this transaction.
+ * A settled charge still counts. Cancelled and unused portions of holds do not.
+ * The send date assigns both existing and new campaigns to their Manila periods.
+ */
+export async function checkSpendLimits(tx: DbOrTx, input: {
+  organizationId: string;
+  runAt: Date;
+  amount: number;
+  daily: number;
+  monthly: number | null;
+}) {
+  const day = manilaDayKey(input.runAt);
+  const monthStart = day.slice(0, 7) + "-01";
+  const sendDate = sql`(coalesce(${campaigns.scheduledAt}, ${campaigns.createdAt}) at time zone 'Asia/Manila')::date`;
+  const spending = sql`${reservations.amountCentavos} - ${reservations.releasedCentavos}`;
+  const [used] = await tx.select({
+    daily: sql<number>`coalesce(sum(${spending}) filter (where ${sendDate} = ${day}::date), 0)`.mapWith(Number),
+    monthly: sql<number>`coalesce(sum(${spending}), 0)`.mapWith(Number),
+  }).from(reservations).innerJoin(campaigns, eq(campaigns.id, reservations.campaignId))
+    .where(and(eq(reservations.organizationId, input.organizationId),
+      sql`${sendDate} >= ${monthStart}::date and ${sendDate} < ${monthStart}::date + interval '1 month'`));
+  if (used!.daily + input.amount > input.daily) {
+    throw new QuotaError(enServerText.dailySpendExceeded, "DAILY_EXCEEDED", Math.max(0, input.daily - used!.daily));
+  }
+  if (input.monthly !== null && used!.monthly + input.amount > input.monthly) {
+    throw new QuotaError(enServerText.monthlySpendExceeded, "MONTHLY_EXCEEDED", Math.max(0, input.monthly - used!.monthly));
+  }
 }
 
 async function lockOrCreateBucket(

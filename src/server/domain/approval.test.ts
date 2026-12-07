@@ -6,6 +6,7 @@ import { campaigns, dispatchJobs, messageItems } from "@/server/db/schema";
 import { issueQuote } from "./quote";
 import { submitCampaign } from "./submit";
 import { getWallet } from "./wallet";
+import { setContentPolicy, getEditableContentPolicy } from "./app-config";
 import { approveCampaign, listPendingApproval, rejectCampaign } from "./approval";
 import { MockSmsProvider } from "@/server/providers/sms";
 import { dispatchCampaign } from "@/server/jobs/dispatch";
@@ -45,6 +46,15 @@ beforeEach(async () => {
 afterAll(closeDb);
 
 describe("holding a flagged campaign", () => {
+  it("requires a platform operator after platform review is enabled", async () => {
+    await setContentPolicy({ actorUserId: tenant.userId, policy: { ...(await getEditableContentPolicy()), platformReview: true } });
+    const { result } = await submit(FLAGGED, "platform-review");
+    const args = { ...tenant, campaignId: result.campaignId, approverUserId: tenant.userId, allowSelfApproval: true };
+    await expect(approveCampaign(args)).rejects.toMatchObject({ code: "PLATFORM_REVIEW" });
+    await expect(rejectCampaign({ ...args, reason: "Customer review" })).rejects.toMatchObject({ code: "PLATFORM_REVIEW" });
+    expect(await listPendingApproval(tenant.organizationId)).toHaveLength(0);
+    await expect(approveCampaign({ ...args, platformAdmin: true, approverUserId: (await createTenant()).userId })).resolves.toBeDefined();
+  });
   it("a clean campaign is queued as normal", async () => {
     const { quote, result } = await submit(CLEAN, "clean-1");
 

@@ -2,6 +2,9 @@
 
 import { z } from "zod";
 import { authorize, referenceId } from "@/server/auth/context";
+import { db } from "@/server/db";
+import { abuseComplaints } from "@/server/db/schema";
+import { encrypt } from "@/server/security/crypto";
 import { recordAudit } from "@/server/audit";
 import { checkRateLimit } from "@/server/security/rate-limit";
 import { sendMail } from "@/server/providers/mail";
@@ -15,7 +18,7 @@ export type SupportResult =
 
 const schema = z.object({
   subject: z.string().min(3, enServerText.sayBriefly).max(200),
-  category: z.enum(["DELIVERY", "BILLING", "ACCOUNT", "SENDER_ID", "OTHER"]),
+  category: z.enum(["DELIVERY", "BILLING", "ACCOUNT", "SENDER_ID", "ABUSE", "OTHER"]),
   // A campaign or reference the customer is asking about. Optional.
   relatedRef: z.string().max(100).optional(),
   detail: z.string().min(20, enServerText.tellUsWhatHappened).max(4000),
@@ -50,20 +53,22 @@ export async function submitSupportRequestAction(
 
   const reference = referenceId();
 
-  await recordAudit({
-    action: "support.request_raised",
-    organizationId: auth.ctx.org.organizationId,
-    actorUserId: auth.ctx.user.id,
-    objectType: "support_request",
-    objectId: reference,
-    metadata: {
-      subject: parsed.data.subject,
-      category: parsed.data.category,
-      relatedRef: parsed.data.relatedRef ?? null,
-      // The body is deliberately not copied into the audit log: it is the
-      // customer's own words and may contain details they would not expect to
-      // be kept in an operational record. It goes to support by mail.
-    },
+  await db.transaction(async tx => {
+    if (parsed.data.category === "ABUSE") {
+      await tx.insert(abuseComplaints).values({ reference, organizationId: auth.ctx.org.organizationId,
+        detailEncrypted: encrypt([parsed.data.subject, parsed.data.relatedRef, parsed.data.detail].filter(Boolean).join("\n")) });
+    }
+    await recordAudit({
+      action: "support.request_raised",
+      organizationId: auth.ctx.org.organizationId,
+      actorUserId: auth.ctx.user.id,
+      objectType: "support_request",
+      objectId: reference,
+      metadata: {
+        category: parsed.data.category,
+        ...(parsed.data.category === "ABUSE" ? {} : { subject: parsed.data.subject, relatedRef: parsed.data.relatedRef ?? null }),
+      },
+    }, tx);
   });
 
   // The copy goes to the person asking, in the language they asked in. The
@@ -74,6 +79,7 @@ export async function submitSupportRequestAction(
     BILLING: t.supportPage.categoryBilling,
     ACCOUNT: t.supportPage.categoryAccount,
     SENDER_ID: t.supportPage.categorySenderId,
+    ABUSE: t.supportPage.categoryAbuse,
     OTHER: t.supportPage.categoryOther,
   } satisfies Record<typeof parsed.data.category, string>;
 

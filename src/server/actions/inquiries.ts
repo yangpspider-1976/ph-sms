@@ -27,6 +27,7 @@ const schema = z.object({
   contactName: z.string().min(2, enServerText.enterContactName).max(200),
   contactEmail: z.string().email(enServerText.enterValidEmail),
   contactPhone: z.string().max(40).optional(),
+  monthlyForecast: z.preprocess((value) => value === "" ? undefined : value, z.coerce.number().int().positive().max(2_147_483_647).optional()),
   estimatedVolume: z.coerce
     .number()
     .int()
@@ -80,6 +81,7 @@ export async function submitInquiryAction(formData: FormData): Promise<InquiryRe
       contactName: parsed.data.contactName,
       contactEmail: parsed.data.contactEmail.toLowerCase(),
       contactPhone: parsed.data.contactPhone || null,
+      monthlyForecast: parsed.data.monthlyForecast,
       estimatedVolume: parsed.data.estimatedVolume,
       frequency: parsed.data.frequency,
       purpose: parsed.data.purpose,

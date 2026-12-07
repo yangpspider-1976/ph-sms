@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requireOrgContext } from "@/server/auth/context";
 import { dispatchDueOnVisit } from "@/server/jobs/dispatch-after-response";
+import { listDrafts } from "@/server/domain/drafts";
 import { listCampaignsForOrg } from "@/server/domain/campaigns";
 import { formatCentavos } from "@/server/config";
 import {
@@ -49,7 +50,10 @@ export default async function CampaignsPage({
   const orgId = ctx.org.organizationId;
 
   const scheduledOnly = filter === "scheduled";
-  const rows = await listCampaignsForOrg(orgId, { scheduledOnly });
+  const [rows, drafts] = await Promise.all([
+    listCampaignsForOrg(orgId, { scheduledOnly }),
+    !scheduledOnly && ctx.can("campaign.create") ? listDrafts(orgId, ctx.user.id) : [],
+  ]);
 
   return (
     <>
@@ -68,6 +72,10 @@ export default async function CampaignsPage({
         <FilterTab href="/app/campaigns?filter=scheduled" active={scheduledOnly} label={t.campaigns.filterScheduled} />
       </div>
 
+      {drafts.length > 0 ? <Card className="mb-5 p-5">
+        <h2 className="card-title">{t.send.drafts}</h2>
+        <ul>{drafts.map(d => <li key={d.id}><Link className="text-brand-700 underline" href={`/app/send?draftId=${d.id}`}>{d.name}</Link></li>)}</ul>
+      </Card> : null}
       <Card>
         {rows.length === 0 ? (
           <EmptyState

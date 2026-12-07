@@ -37,6 +37,7 @@ export type UrlPolicy = {
 };
 
 export type ContentPolicy = {
+  platformReview?: boolean;
   rules: ContentRule[];
   url: UrlPolicy;
   /** Hold a message whose recipient count is at or above this. */
@@ -65,6 +66,7 @@ const SHORTENERS = [
  * carrier decision — see docs/LIVE-READINESS.md.
  */
 export const DEFAULT_CONTENT_POLICY: ContentPolicy = {
+  platformReview: false,
   rules: [
     {
       id: "credential-request",
@@ -279,6 +281,7 @@ export const storedRuleSchema = z.object({
 });
 
 export const contentPolicySchema = z.object({
+  platformReview: z.boolean().optional(),
   rules: z.array(storedRuleSchema).max(100),
   url: z.object({
     allowedDomains: z.array(z.string().min(1).max(253)).max(200),
@@ -318,6 +321,7 @@ export function hydratePolicy(stored: StoredContentPolicy): ContentPolicy {
       description: rule.description,
       pattern: new RegExp(rule.pattern, rule.flags),
     })),
+    platformReview: stored.platformReview ?? false,
     url: stored.url,
     reviewRecipientThreshold: stored.reviewRecipientThreshold,
   };
@@ -333,6 +337,7 @@ export function dehydratePolicy(policy: ContentPolicy): StoredContentPolicy {
       pattern: rule.pattern.source,
       flags: rule.pattern.flags.replace(/[^imsu]/g, ""),
     })),
+    platformReview: policy.platformReview ?? false,
     url: policy.url,
     reviewRecipientThreshold: policy.reviewRecipientThreshold,
   };

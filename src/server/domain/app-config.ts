@@ -37,6 +37,7 @@ export const EDITABLE_KEYS = [
   "dailySegmentQuota",
   "dailySpendCapCentavos",
   "maxCampaignsPerHour",
+  "failureRatePercent",
   "unitPriceCentavos",
   "quoteValiditySeconds",
   "uploadRetentionHours",
@@ -58,6 +59,7 @@ export const KEY_LABELS: Record<EditableKey, string> = {
   maxScheduleDays: "Furthest a send may be scheduled (days)",
   dailySegmentQuota: "Daily segments per organization",
   dailySpendCapCentavos: "Daily spend cap (centavos)",
+  failureRatePercent: "Delivery failure alert threshold (%)",
   maxCampaignsPerHour: "Campaigns per hour per organization",
   unitPriceCentavos: "Price per segment (centavos)",
   quoteValiditySeconds: "How long a quote stays valid (seconds)",
@@ -196,8 +198,8 @@ export async function getEffectiveConfig(): Promise<AppConfig> {
 }
 
 /** The effective content policy (MSG-05), with the same fallback behaviour. */
-export async function getEffectiveContentPolicy(): Promise<ContentPolicy> {
-  const [row] = await db
+export async function getEffectiveContentPolicy(tx: DbOrTx = db): Promise<ContentPolicy> {
+  const [row] = await tx
     .select({ value: appConfig.value })
     .from(appConfig)
     .where(and(eq(appConfig.key, CONTENT_POLICY_KEY), eq(appConfig.mode, env.APP_MODE)))

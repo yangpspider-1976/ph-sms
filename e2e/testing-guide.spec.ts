@@ -374,6 +374,7 @@ test.describe("Part B — extra tests", () => {
     await page.getByLabel("SEC / DTI registration no.").fill(`TEST-${id}`);
     await page.getByLabel("Business address").fill("1 Sample Street, Makati City");
     await page.getByLabel("Industry").fill("Retail");
+    await page.locator("#expectedMonthlyMessages").fill("250");
     await page.getByLabel("What do you intend to send?").fill("Order updates to our customers.");
     await page.getByRole("button", { name: "Submit for review" }).click();
     await expect(page).toHaveURL(/\/verify-email/);
@@ -458,12 +459,13 @@ test.describe("Part B — extra tests", () => {
     await expect(page.getByText(/inputs still required before live/).first()).toBeVisible();
   });
 
-  test("Test 11 — ask for a bulk quote", async ({ page }) => {
+  test("Test 11 — ask for a bulk quote", async ({ page, browser }) => {
     const company = `Tester Bulk Co ${stamp()}`;
+    const email = `bulk.${stamp()}@example.com`;
     await page.goto("/bulk");
     await page.getByLabel("Business name").fill(company);
     await page.getByLabel("Contact name").fill("Guide Tester");
-    await page.getByLabel("Email").fill("bulk.tester@example.com");
+    await page.getByLabel("Email").fill(email);
     await page.getByLabel("Messages per send").fill("25000");
     await page.getByLabel("How often").fill("Monthly");
     await page.getByLabel("Message purpose").selectOption("PROMOTIONAL");
@@ -482,6 +484,15 @@ test.describe("Part B — extra tests", () => {
     await entry.getByLabel("Pipeline status").selectOption("CONTRACTED");
     await entry.getByRole("button", { name: "Update" }).click();
     await expect(entry.getByText(/no SMS was sent/i).first()).toBeVisible();
+
+    // Step 4: in a private window, the demo mail box shows the customer's email.
+    const visitor = await browser.newContext();
+    const inbox = await visitor.newPage();
+    await inbox.goto("/verify-email");
+    await expect(
+      inbox.getByRole("listitem").filter({ hasText: email }).filter({ hasText: "Your bulk SMS inquiry: Contracted" }),
+    ).toHaveCount(1);
+    await visitor.close();
   });
 
   test("Test 12 — import contacts from a file", async ({ page }) => {

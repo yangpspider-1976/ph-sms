@@ -1,8 +1,11 @@
-import { and, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lt, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
+  abuseComplaints,
   auditEvents,
   campaigns,
+  contacts,
+  campaignDrafts,
   mailSink,
   messageItems,
   notifications,
@@ -11,6 +14,7 @@ import {
   sessions,
 } from "@/server/db/schema";
 import { MOCK_DEFAULTS, type AppConfig } from "@/server/config";
+import { getEffectiveConfig } from "@/server/domain/app-config";
 import { expireImports } from "@/server/domain/contacts";
 import { recordAudit } from "@/server/audit";
 
@@ -33,6 +37,7 @@ import { recordAudit } from "@/server/audit";
  */
 
 export type RetentionSummary = {
+  contactsExpired: number;
   importsExpired: number;
   messageDetailRedacted: number;
   providerEventsDeleted: number;
@@ -43,18 +48,23 @@ export type RetentionSummary = {
 };
 
 export async function runRetention(
-  config: AppConfig = MOCK_DEFAULTS,
+  override?: AppConfig,
   now: Date = new Date(),
 ): Promise<RetentionSummary> {
+  const config = override ?? await getEffectiveConfig();
   const days = (n: number) => new Date(now.getTime() - n * 86_400_000);
 
-  const importsExpired = await expireImports(db, now);
+  const importsExpired = await db.transaction((tx) => expireImports(tx, now));
+  const expiredContacts = await db.delete(contacts)
+    .where(lt(contacts.updatedAt, days(config.contactRetentionDays)))
+    .returning({ id: contacts.id });
 
   /* --- Message detail ---------------------------------------------------- */
 
   // Redact rather than delete: the campaign's counts and the ledger must still
   // add up after this runs.
   const detailCutoff = days(config.messageDetailRetentionDays);
+  await db.delete(campaignDrafts).where(lt(campaignDrafts.updatedAt, detailCutoff));
   const redacted = await db
     .update(messageItems)
     .set({
@@ -66,14 +76,15 @@ export async function runRetention(
     .where(
       and(
         lt(messageItems.createdAt, detailCutoff),
+        inArray(messageItems.submissionStatus, ["ACCEPTED", "REJECTED", "CANCELLED", "EXCLUDED"]),
         sql`${messageItems.numberEncrypted} <> ''`,
       ),
     )
     .returning({ id: messageItems.id });
 
   // Resolved names/custom fields are personal data too; expire the priced copy.
-  await db.update(quotes).set({ messageSnapshot: null, messageSnapshotHash: null })
-    .where(and(lt(quotes.createdAt, detailCutoff), lt(quotes.expiresAt, now)));
+  await db.update(quotes).set({ recipientSnapshot: "", messageSnapshot: null, messageSnapshotHash: null })
+    .where(and(lt(quotes.createdAt, detailCutoff), lt(quotes.expiresAt, now), sql`${quotes.recipientSnapshot} <> ''`));
 
   /* --- Provider events --------------------------------------------------- */
 
@@ -92,6 +103,8 @@ export async function runRetention(
 
   /* --- Audit, sessions, notifications, mail ------------------------------ */
 
+  await db.delete(abuseComplaints).where(and(eq(abuseComplaints.status, "RESOLVED"),
+    lt(abuseComplaints.updatedAt, days(config.auditRetentionDays))));
   const auditDeleted = await db
     .delete(auditEvents)
     .where(lt(auditEvents.createdAt, days(config.auditRetentionDays)))
@@ -113,6 +126,7 @@ export async function runRetention(
     .returning({ id: mailSink.id });
 
   const summary: RetentionSummary = {
+    contactsExpired: expiredContacts.length,
     importsExpired,
     messageDetailRedacted: redacted.length,
     providerEventsDeleted: providerDeleted.length,

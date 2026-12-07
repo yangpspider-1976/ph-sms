@@ -5,6 +5,8 @@ import { env } from "@/server/env";
 import { Card, CardHeader, DataTable, DetailRow, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getDictionary, getI18n } from "@/i18n/server";
 import { formatDateTime, formatMoney } from "@/i18n/format";
+import { PackageEditor } from "./package-editor";
+import { getCatalog } from "@/server/domain/package-catalog";
 import { ConfigEditor } from "../settings/config-editor";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -17,7 +19,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminPricingPage() {
   await requirePlatformAdmin();
   const { t, locale } = await getI18n();
-  const [config, rows, history] = await Promise.all([
+  const [catalog, config, rows, history] = await Promise.all([getCatalog(),
     getEffectiveConfig(), listConfig(), configHistory("unitPriceCentavos"),
   ]);
   return (
@@ -36,6 +38,7 @@ export default async function AdminPricingPage() {
         </dl>
         <p className="mt-3 text-[13px] text-muted">{t.adminPricing.snapshotNote}</p>
       </Card>
+      <PackageEditor key={catalog.version} version={catalog.version} initial={JSON.stringify(catalog.packages, null, 2)} />
       <ConfigEditor mode={env.APP_MODE} rows={rows.filter((row) => row.key === "unitPriceCentavos" || row.key === "quoteValiditySeconds").map((row) => ({ ...row, updatedAt: row.updatedAt?.toISOString() ?? null }))} />
       <Card className="mt-5">
         <CardHeader title={t.adminPricing.history} description={t.adminPricing.historyNote} />

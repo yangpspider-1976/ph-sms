@@ -133,6 +133,7 @@ test("someone who signs up in Korean gets their verification email in Korean", a
   await page.locator("#registrationId").fill(`KO-${Date.now()}`);
   await page.locator("#address").fill("1 Sample Street, Makati City");
   await page.locator("#industry").fill("Retail");
+  await page.locator("#expectedMonthlyMessages").fill("300");
   await page.locator("#intendedUsage").fill("Order and delivery updates to customers who opted in at checkout.");
   await page.locator("form:has(#fullName) button[type=submit]").click();
   await expect(page).toHaveURL(/\/verify-email/);

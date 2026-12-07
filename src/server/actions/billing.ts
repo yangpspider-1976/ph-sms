@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { authorize } from "@/server/auth/context";
-import { startCheckout, ingestPaymentEvent } from "@/server/domain/payments";
-import { MockPaymentProvider, findPackage } from "@/server/providers/payments";
+import { startCheckout, ingestPaymentEvent, PackageChangedError } from "@/server/domain/payments";
+import { MockPaymentProvider } from "@/server/providers/payments";
 import { demoFeaturesEnabled } from "@/server/env";
 import { db } from "@/server/db";
 import { payments } from "@/server/db/schema";
@@ -18,16 +18,19 @@ export async function startTopUpAction(formData: FormData): Promise<void> {
   if (!auth.ok) redirect("/app/credits?error=forbidden");
 
   const parsed = z
-    .object({ packageCode: z.string().min(1) })
-    .safeParse({ packageCode: String(formData.get("packageCode") ?? "") });
-  if (!parsed.success || !findPackage(parsed.data.packageCode)) {
+    .object({ packageCode: z.string().min(1), catalogVersion: z.string().regex(/^\d+$/).transform(Number) })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
     redirect("/app/credits?error=package");
   }
 
   const result = await startCheckout({
     organizationId: auth.ctx.org.organizationId,
     userId: auth.ctx.user.id,
-    packageCode: parsed.data.packageCode,
+    ...parsed.data,
+  }).catch(error => {
+    if (error instanceof PackageChangedError) redirect("/app/credits?error=package");
+    throw error;
   });
 
   revalidatePath("/app/credits");

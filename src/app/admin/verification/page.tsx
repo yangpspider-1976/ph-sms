@@ -113,6 +113,7 @@ export default async function VerificationPage({
 
                 <dl className="mt-4 grid gap-x-8 gap-y-2 text-[13px] sm:grid-cols-2">
                   <Detail label={t.admin.verification.rowRegistration} value={org.registrationId} />
+                  <Detail label={t.bulk.monthlyForecast} value={org.expectedMonthlyMessages?.toLocaleString() ?? null} />
                   <Detail label={t.admin.verification.rowIndustry} value={org.industry} />
                   <Detail label={t.admin.verification.rowAddress} value={org.address} />
                   <Detail label={t.admin.verification.rowWebsite} value={org.websiteUrl} />

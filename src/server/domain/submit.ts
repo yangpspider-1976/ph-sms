@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import {
   campaigns,
+  campaignDrafts,
   dispatchJobs,
   idempotencyKeys,
   messageItems,
@@ -15,12 +16,14 @@ import { encrypt, numberHash, sha256 } from "@/server/security/crypto";
 import { maskNormalized } from "./phone";
 import { loadQuoteForConfirmation, QuoteError } from "./quote";
 import { findSuppressedNumbers } from "./suppression";
-import { limitsFor, reserveQuota, QuotaError } from "./quota";
+import { checkSpendLimits, limitsFor, reserveQuota, QuotaError } from "./quota";
 import { isUniqueViolation, reserveFunds, WalletError } from "./wallet";
 import { recordAudit } from "@/server/audit";
 import { enServerText } from "@/i18n/locales/en-server-text";
+import { checkContent } from "./content-checks";
+import { draftOwner, type DraftRef } from "./drafts";
 import { hasRecordedConsent } from "./consent";
-import { promotionalSelfServiceEnabled } from "./app-config";
+import { getEffectiveContentPolicy, promotionalSelfServiceEnabled } from "./app-config";
 
 /**
  * Campaign submission.
@@ -59,6 +62,8 @@ export type SubmitInput = {
   organizationId: string;
   userId: string;
   name: string;
+  declaredAuthorized?: true;
+  draft?: DraftRef;
   /** Supplied by the client; a repeat of the same key must not send twice. */
   idempotencyKey: string;
   config?: AppConfig;
@@ -211,6 +216,17 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
       // is fixed, and dropping recipients can only reduce the total.
       const includedSet = new Set(included);
       const messages = quote.messages.filter((message) => includedSet.has(message.number));
+      const policy = await getEffectiveContentPolicy(tx);
+      let requiresApproval = quote.requiresApproval;
+      let approvalReason = quote.approvalReason;
+      for (const body of new Set(messages.map(message => message.body))) {
+        const result = checkContent(body, { recipientCount: included.length, policy });
+        if (result.blocked) throw new SubmitError(enServerText.refusedEditMessage(result.summary), "QUOTE_INVALID");
+        if (result.requiresReview && !quote.isTestSend) {
+          requiresApproval = true;
+          approvalReason ??= result.summary;
+        }
+      }
       const totalCentavos = messages.reduce((sum, message) => sum + message.segments * quote.unitPriceCentavos, 0);
       const runAt = quote.scheduledAt ?? new Date();
 
@@ -223,6 +239,12 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
         actorUserId: input.userId,
       });
 
+      await checkSpendLimits(tx, {
+        organizationId: org.id, runAt, amount: totalCentavos,
+        daily: org.dailyCreditLimit ?? config.dailySpendCapCentavos,
+        monthly: org.monthlyCreditLimit,
+      });
+
       const [campaign] = await tx
         .insert(campaigns)
         .values({
@@ -231,13 +253,15 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
           name: input.name,
           // Held campaigns are created and funded like any other, but no
           // dispatch job is queued until an approver releases them.
-          status: quote.requiresApproval
+          createdAt: quote.scheduledAt ? new Date() : runAt,
+          status: requiresApproval
             ? "PENDING_APPROVAL"
             : quote.scheduledAt
               ? "SCHEDULED"
               : "QUEUED",
-          requiresApproval: quote.requiresApproval,
-          approvalReason: quote.approvalReason,
+          requiresApproval,
+          platformReview: requiresApproval && (quote.platformReview || Boolean(policy.platformReview)),
+          approvalReason,
           quoteId: quote.id,
           senderIdentityId: sender.id,
           senderValueSnapshot: sender.value,
@@ -249,7 +273,7 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
           unitPriceCentavos: quote.unitPriceCentavos,
           pricingPolicyVersion: quote.pricingPolicyVersion,
           maxAuthorizedCostCentavos: totalCentavos,
-          requestedCount: quote.recipientCount,
+          requestedCount: quote.recipientCount + Object.values(quote.exclusions ?? {}).reduce((sum, count) => sum + count, 0),
           includedCount: included.length,
           exclusions: {
             ...(quote.exclusions ?? {}),
@@ -288,6 +312,14 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
         }),
       });
 
+      if (input.draft) {
+        const consumed = await tx.delete(campaignDrafts).where(and(
+          draftOwner(input.organizationId, input.userId), eq(campaignDrafts.id, input.draft.id),
+          eq(campaignDrafts.version, input.draft.version),
+        )).returning({ id: campaignDrafts.id });
+        if (!consumed.length) throw new SubmitError(enServerText.draftChanged, "QUOTE_INVALID");
+      }
+
       // One immutable row per recipient. The unique index on
       // (campaign_id, number_hash) is what actually prevents a duplicate send.
       await tx.insert(messageItems).values(
@@ -308,7 +340,7 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
 
       // No dispatch job for a held campaign. Creating one and relying on the
       // worker to skip it would mean a single missed check sends the message.
-      if (!quote.requiresApproval) {
+      if (!requiresApproval) {
         await tx.insert(dispatchJobs).values({
           organizationId: input.organizationId,
           campaignId: campaign!.id,
@@ -330,7 +362,8 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
             segments: quote.segmentsPerMessage,
             reservedCentavos: totalCentavos,
             scheduled: Boolean(quote.scheduledAt),
-            heldForApproval: quote.requiresApproval,
+            heldForApproval: requiresApproval,
+            ...(input.declaredAuthorized ? { declaredAuthorized: true, quoteId: quote.id } : {}),
           },
         },
         tx,
@@ -342,7 +375,7 @@ export async function submitCampaign(input: SubmitInput): Promise<SubmitResult> 
         includedCount: included.length,
         reservedCentavos: totalCentavos,
         scheduledAt: quote.scheduledAt,
-        pendingApproval: quote.requiresApproval,
+        pendingApproval: requiresApproval,
       };
     });
   } catch (err) {

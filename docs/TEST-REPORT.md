@@ -1,9 +1,10 @@
 # Test report
 
-Updated 2026-12-07 (Asia/Manila), based on actual local runs. Every check below
-was run again for the message-counter fix (UI-01 in
-[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)), on a clean copy of the
-committed code with fresh test databases. On 2026-11-23 they were run after packages with known security problems were updated, Next.js
+Updated 2026-12-07 (Asia/Manila), based on actual local runs with fresh test
+databases. Every check below was run after the work-request gaps were closed
+(WR-01 to WR-05 and REV-07 in [FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)),
+with migrations 0007 to 0009 applied; the message-counter fix (UI-01) was also
+verified on its own. On 2026-11-23 they were run after packages with known security problems were updated, Next.js
 16.3.5 to 16.4.6 among them (see the dependency scan in
 [SECURITY-PRIVACY-CHECKLIST.md](SECURITY-PRIVACY-CHECKLIST.md)). The 2026-11-20
 runs followed the review fixes of 2026-11-19 (see
@@ -11,12 +12,12 @@ runs followed the review fixes of 2026-11-19 (see
 
 | Check | Result |
 |---|---|
-| Unit/integration suite (`npm test`) | **460 passed**, 37 files |
+| Unit/integration suite (`npm test`) | **467 passed**, 37 files |
 | Browser suite (`npm run e2e`) | **85 passed**, 11 specs, Chromium, real PostgreSQL and mock worker |
 | Production build | **Passed**, executed by the Playwright web-server setup before the successful browser run |
 | TypeScript (`npm run typecheck`) | **Passed** |
 | Patch whitespace (`git diff --check`) | **Passed** |
-| Migration | `0006_woozy_millenium_guard.sql` applied to isolated test databases and the local demo database |
+| Migrations | `0007_operational_controls`, `0008_campaign_drafts_and_review` and `0009_abuse_complaints` applied to fresh test databases; all three only add columns or tables, so the previous release still runs against them |
 
 ## Environment and boundaries
 

@@ -91,6 +91,10 @@ export function SignupForm() {
         <Textarea id="intendedUsage" name="intendedUsage" rows={3} required />
       </Field>
 
+      <Field label={t.bulk.monthlyForecast} htmlFor="expectedMonthlyMessages" required error={err("expectedMonthlyMessages")}>
+        <Input id="expectedMonthlyMessages" name="expectedMonthlyMessages" type="number" min={1} max={2147483647} required />
+      </Field>
+
       <p className="text-[12.5px] text-muted">{t.auth.signup.noIdScans}</p>
 
       <Button type="submit" size="lg" className="w-full" disabled={pending}>

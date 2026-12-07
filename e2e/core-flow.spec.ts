@@ -1,3 +1,4 @@
+import postgres from "postgres";
 import { expect, test, type Page } from "@playwright/test";
 
 /**
@@ -39,6 +40,7 @@ test.describe("core journey", () => {
     /* --- 1. Signup ----------------------------------------------------- */
 
     await page.goto("/signup");
+    await page.locator("#expectedMonthlyMessages").fill("300");
     await page.getByLabel("Your name").fill("E2E Owner");
     await page.getByLabel("Work email").fill(email);
     await page.getByLabel("Password").fill(PASSWORD);
@@ -128,11 +130,22 @@ test.describe("core journey", () => {
 
     // The preview reports the exclusions before anything is priced.
     await expect(page.getByText("Rows entered").first()).toBeVisible();
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByRole("status").filter({ hasText: /saved/i }).first()).toBeVisible();
+    await page.goto("/app/campaigns");
+    await page.locator('a[href*="draftId="]').first().click();
+    await expect(page.getByLabel("Mobile numbers")).toHaveValue(/639170000801/);
+    await page.getByRole("tab", { name: "Upload CSV" }).click();
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "send.csv", mimeType: "text/csv",
+      buffer: Buffer.from("phone_number,first_name\n+639170000801,Ana\n+639170009001,Bea\n+639170000801,Ana"),
+    });
+    await expect(page.getByText(/phone_number → Mobile number/)).toBeVisible();
     await page.getByRole("button", { name: "Continue to message" }).click();
 
     await page
       .getByLabel("Message", { exact: true })
-      .fill("Your order is ready for pickup until 8pm today. Thank you!");
+      .fill("Hi {{first_name}}, your order is ready for pickup until 8pm today.");
 
     await page.getByLabel("I am authorized to contact these recipients.").check();
     await page.getByRole("button", { name: "Review message" }).click();
@@ -143,7 +156,13 @@ test.describe("core journey", () => {
     await expect(page.getByText("Maximum authorized cost").first()).toBeVisible();
     await expect(page.getByText("Excluded before pricing", { exact: false })).toBeVisible();
 
-    await page.getByRole("button", { name: /^Send \d+ messages$/ }).click();
+    await expect(page.getByText(/Hi Ana, your order/).first()).toBeVisible();
+    const declaration = page.getByLabel("I am authorized to contact these recipients.");
+    await declaration.uncheck();
+    const confirm = page.getByRole("button", { name: /^Send \d+ messages$/ });
+    await expect(confirm).toBeDisabled();
+    await declaration.check();
+    await confirm.click();
 
     /* --- 9. Results, produced by the real worker ------------------------ */
 
@@ -173,5 +192,63 @@ test.describe("core journey", () => {
     await expect(page.getByText("Held for a send").first()).toBeVisible();
     await expect(page.getByText("Charged for messages").first()).toBeVisible();
     await expect(page.getByText("Hold released").first()).toBeVisible();
+
+    // The recovery link is available only through the isolated test mailbox.
+    await page.goto("/reset-password");
+    await page.locator("#email").fill(email);
+    await page.getByRole("button", { name: "Email me a reset link" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "If this email belongs" })).toBeVisible();
+    const sql = postgres(process.env.E2E_DATABASE_URL ?? "postgres://ph_sms:ph_sms_dev@127.0.0.1:54329/ph_sms_e2e", { max: 1 });
+    let resetLink: string;
+    try {
+      const [mail] = await sql`select link from mail_sink where to_email = ${email} and link like '/reset-password?%' order by created_at desc limit 1`;
+      resetLink = mail!.link;
+    } finally { await sql.end(); }
+    await page.goto(resetLink);
+    const newPassword = PASSWORD + "-updated";
+    await page.getByLabel("New password").fill(newPassword);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page).toHaveURL(/\/login/);
+    await page.goto("/app/credits");
+    await expect(page).toHaveURL(/\/login/);
+    await page.goto(resetLink);
+    await page.getByLabel("New password").fill(PASSWORD);
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(page.getByText(/This reset link is invalid/)).toBeVisible();
+    await login(page, email, newPassword);
+    await expect(page).toHaveURL(/\/app\/dashboard/);
+
+    await page.goto("/app/support");
+    await page.locator("#support-category").selectOption("ABUSE");
+    await page.locator("#support-subject").fill("Unexpected messages");
+    await page.locator("#support-detail").fill("Please investigate these unexpected messages.");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Request received", { exact: true })).toBeVisible();
+    await logout(page);
+    await login(page, "admin@phsms.test");
+    await expect(page).toHaveURL(/\/admin/);
+    await page.goto("/admin/abuse");
+    const complaint = page.locator("details").filter({ hasText: company });
+    await complaint.locator("summary").click();
+    await expect(complaint.getByText(/investigate these unexpected/)).toBeVisible();
+    await complaint.getByRole("button", { name: "Take this case" }).click();
+    await expect(complaint).toHaveCount(0);
+    await page.getByRole("link", { name: "Under review", exact: true }).click();
+    await complaint.locator("summary").click();
+    await complaint.getByRole("button", { name: "Resolve case" }).click();
+    await expect(complaint).toHaveCount(0);
+    await page.getByRole("link", { name: "Resolved", exact: true }).click();
+    await expect(complaint).toHaveCount(1);
+
+    await page.goto("/admin/credits");
+    const entry = page.locator("form").filter({ has: page.locator('select[name="organizationId"]') });
+    await entry.locator('select[name="organizationId"]').selectOption({ label: company });
+    await entry.locator('select[name="type"]').selectOption("PROMOTION");
+    await entry.locator('input[name="amount"]').fill("100");
+    await entry.locator('input[name="reason"]').fill("Synthetic test credit");
+    await entry.getByRole("button", { name: "Review", exact: true }).click();
+    await entry.getByRole("button", { name: "Confirm credit entry" }).click();
+    await expect(entry.getByRole("status")).toHaveText("Saved.");
+
   });
 });

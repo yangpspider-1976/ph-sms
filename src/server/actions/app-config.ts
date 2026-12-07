@@ -15,6 +15,25 @@ import {
 import { contentPolicySchema } from "@/server/domain/content-checks";
 import { enServerText } from "@/i18n/locales/en-server-text";
 
+import { getDictionary } from "@/i18n/server";
+import { saveCatalog, catalogSchema } from "@/server/domain/package-catalog";
+
+export async function saveCatalogAction(form: FormData): Promise<ConfigActionResult> {
+  const admin = await requirePlatformAdmin();
+  const t = (await getDictionary()).adminPricing;
+  const raw = form.get("packages");
+  const version = z.string().regex(/^\d+$/).safeParse(form.get("version"));
+  if (typeof raw !== "string" || raw.length > 30_000 || !version.success) return { ok: false, message: t.invalid };
+  let value: unknown;
+  try { value = JSON.parse(raw); } catch { return { ok: false, message: t.invalid }; }
+  const parsed = catalogSchema.safeParse(value);
+  if (!parsed.success) return { ok: false, message: t.invalid };
+  const saved = await saveCatalog(parsed.data, Number(version.data), admin.id);
+  revalidatePath("/admin/pricing");
+  revalidatePath("/app/credits");
+  return { ok: saved, message: saved ? t.saved : t.changed };
+}
+
 export type ConfigActionResult = { ok: boolean; message: string };
 
 const valueSchema = z.object({

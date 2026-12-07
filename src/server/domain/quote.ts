@@ -1,7 +1,7 @@
 import "server-only";
 import { and, eq, inArray } from "drizzle-orm";
 import { db, type DbOrTx } from "@/server/db";
-import { contacts, quotes, senderIdentities } from "@/server/db/schema";
+import { contacts, importRows, imports, quotes, senderIdentities } from "@/server/db/schema";
 import { MOCK_DEFAULTS, type AppConfig } from "@/server/config";
 import { encrypt, decrypt, numberHashCandidates, sha256 } from "@/server/security/crypto";
 import { normalizePhone } from "./phone";
@@ -58,6 +58,7 @@ export type QuoteRequest = {
   body: string;
   /** Raw entries as typed, pasted or imported. Normalization happens here. */
   rawRecipients: string[];
+  importId?: string;
   scheduledAt?: Date | null;
   isTestSend?: boolean;
   config?: AppConfig;
@@ -124,7 +125,7 @@ export function hashRecipients(normalized: string[]): string {
  * would let a large list slip under the ceiling because some of it happened to
  * be opted out, which is a policy bypass.
  */
-export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
+export async function priceCampaign(request: QuoteRequest) {
   const config = request.config ?? MOCK_DEFAULTS;
 
   // Promotional campaigns go to the bulk inquiry unless an admin has allowed
@@ -184,7 +185,34 @@ export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
   const unique: string[] = [];
   const seen = new Set<string>();
 
-  for (const raw of request.rawRecipients) {
+  let rawRecipients = request.rawRecipients;
+  const uploaded = new Map<string, Record<string, string>>();
+  if (request.importId) {
+    const [job] = await db.select().from(imports).where(and(
+      eq(imports.id, request.importId), eq(imports.organizationId, request.organizationId),
+      eq(imports.createdBy, request.userId),
+    ));
+    if (!job?.expiresAt || job.expiresAt <= new Date() || job.status !== "READY") {
+      throw new QuoteError(enServerText.importNotValid, "MESSAGE_INVALID");
+    }
+    const rows = await db.select().from(importRows).where(and(
+      eq(importRows.importId, job.id), eq(importRows.organizationId, request.organizationId),
+    )).orderBy(importRows.sourceRowNumber);
+    if (rows.length !== job.rawRowCount) throw new QuoteError(enServerText.importNotValid, "MESSAGE_INVALID");
+    rawRecipients = rows.map((row) => {
+      if (!row.numberEncrypted) return "";
+      const number = decrypt(row.numberEncrypted);
+      if (!uploaded.has(number)) {
+        uploaded.set(number, {
+          ...row.custom,
+          ...(row.firstName ? { first_name: row.firstName } : {}),
+          ...(row.lastName ? { last_name: row.lastName } : {}),
+        });
+      }
+      return number;
+    });
+  }
+  for (const raw of rawRecipients) {
     const result = normalizePhone(raw);
     if (!result.ok) {
       exclusions.invalid += 1;
@@ -238,6 +266,7 @@ export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
         ...contact?.custom,
         first_name: contact?.firstName,
         last_name: contact?.lastName,
+        ...uploaded.get(number),
       });
     } catch (error) {
       throw new QuoteError(error instanceof Error ? error.message : enServerText.personalizationMissing, "MESSAGE_INVALID");
@@ -289,39 +318,8 @@ export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
   const recipientHash = hashRecipients(eligible);
   const expiresAt = new Date(Date.now() + config.quoteValiditySeconds * 1000);
 
-  const inserted = await db
-    .insert(quotes)
-    .values({
-      organizationId: request.organizationId,
-      createdBy: request.userId,
-      senderIdentityId: sender.id,
-      purpose: request.purpose,
-      body: request.body,
-      bodyHash,
-      recipientHash,
-      // The recipient list is a snapshot, encrypted at rest.
-      recipientSnapshot: encrypt(JSON.stringify(eligible)),
-      messageSnapshot: personalized ? encrypt(JSON.stringify(messages)) : null,
-      messageSnapshotHash: personalized ? sha256(JSON.stringify(messages)) : null,
-      encoding: info.encoding,
-      segmentsPerMessage: info.segments,
-      recipientCount: eligible.length,
-      segmentTotal,
-      unitPriceCentavos: config.unitPriceCentavos,
-      maxAuthorizedCostCentavos,
-      pricingPolicyVersion: config.pricingPolicyVersion,
-      taxPolicyVersion: config.taxPolicyVersion,
-      exclusions,
-      scheduledAt: request.scheduledAt ?? null,
-      expiresAt,
-      isTestSend: request.isTestSend ?? false,
-      requiresApproval,
-      approvalReason: requiresApproval ? checks.summary : null,
-    })
-    .returning({ id: quotes.id });
-
   return {
-    id: inserted[0]!.id,
+    platformReview: requiresApproval && Boolean(policy.platformReview),
     requiresApproval,
     approvalReason: requiresApproval ? checks.summary : null,
     recipients: eligible,
@@ -339,6 +337,26 @@ export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
     personalized,
     messages,
   };
+}
+
+export async function issueQuote(request: QuoteRequest): Promise<IssuedQuote> {
+  const config = request.config ?? MOCK_DEFAULTS;
+  const priced = await priceCampaign(request);
+  const { messages, recipients, personalized } = priced;
+  const [quote] = await db.insert(quotes).values({
+    organizationId: request.organizationId, createdBy: request.userId, senderIdentityId: request.senderIdentityId,
+    purpose: request.purpose, body: request.body, bodyHash: priced.bodyHash, recipientHash: priced.recipientHash,
+    recipientSnapshot: encrypt(JSON.stringify(recipients)),
+    messageSnapshot: personalized ? encrypt(JSON.stringify(messages)) : null,
+    messageSnapshotHash: personalized ? sha256(JSON.stringify(messages)) : null,
+    encoding: priced.encoding, segmentsPerMessage: priced.segmentsPerMessage, recipientCount: priced.recipientCount,
+    segmentTotal: priced.segmentTotal, unitPriceCentavos: priced.unitPriceCentavos,
+    maxAuthorizedCostCentavos: priced.maxAuthorizedCostCentavos,
+    pricingPolicyVersion: config.pricingPolicyVersion, taxPolicyVersion: config.taxPolicyVersion,
+    exclusions: priced.exclusions, scheduledAt: priced.scheduledAt, expiresAt: priced.expiresAt, isTestSend: request.isTestSend ?? false,
+    requiresApproval: priced.requiresApproval, platformReview: priced.platformReview, approvalReason: priced.approvalReason,
+  }).returning({ id: quotes.id });
+  return { ...priced, id: quote!.id };
 }
 
 export type LoadedQuote = typeof quotes.$inferSelect & { recipients: string[]; messages: PricedMessage[] };

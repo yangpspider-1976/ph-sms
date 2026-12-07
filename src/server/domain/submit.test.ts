@@ -13,6 +13,9 @@ import {
 import { MOCK_DEFAULTS } from "@/server/config";
 import { issueQuote, QuoteError } from "./quote";
 import { submitCampaign, SubmitError } from "./submit";
+import { createImport } from "./contacts";
+import { saveDraft, loadDraft, type DraftValues } from "./drafts";
+import { stopCampaign } from "@/server/jobs/dispatch";
 import { getWallet } from "./wallet";
 import { addSuppression } from "./suppression";
 import { setPromotionalSelfService } from "./app-config";
@@ -44,6 +47,47 @@ beforeEach(async () => {
 afterAll(closeDb);
 
 describe("quoting", () => {
+  it("keeps drafts private and consumes the exact revision with a successful send", async () => {
+    const values: DraftValues = { mode: "manual", pasted: NUMBERS.ok(1), importId: null, groupId: "", senderId: tenant.senderIdentityId,
+      body: BODY, purpose: "INFORMATIONAL", timing: "now", scheduledAt: "" };
+    const id = crypto.randomUUID();
+    expect(await saveDraft(tenant.organizationId, tenant.userId, { id, version: 0 }, "Draft", values)).toBe(1);
+    const other = await createTenant();
+    expect(await loadDraft(other.organizationId, other.userId, id)).toBeNull();
+    expect(await saveDraft(tenant.organizationId, tenant.userId, { id, version: 1 }, "Changed", values)).toBe(2);
+    const quote = await quoteFor(tenant, [NUMBERS.ok(1)]);
+    const send = (version: number) => submitCampaign({ ...tenant, quoteId: quote.id, name: "Draft", idempotencyKey: id, draft: { id, version } });
+    await expect(send(1)).rejects.toMatchObject({ code: "QUOTE_INVALID" });
+    expect((await getWallet(tenant.organizationId)).heldCentavos).toBe(0);
+    await expect(send(2)).resolves.toMatchObject({ includedCount: 1 });
+    expect(await loadDraft(tenant.organizationId, tenant.userId, id)).toBeNull();
+    await expect(send(2)).resolves.toMatchObject({ reused: true });
+  });
+  it("renders the mapped upload even when a quoted cell contains commas and newlines", async () => {
+    const uploaded = await createImport({ ...tenant, filename: "recipients.csv",
+      bytes: Buffer.from('custom_1,first_name,phone_number\n"Room 4,\nNorth",Ana,' + NUMBERS.ok(1)) });
+    if (!uploaded.ok) throw new Error(uploaded.code);
+    const options = { importId: uploaded.preview.importId, body: "Hi {{first_name}}, {{custom_1}}" };
+    const offer = await quoteFor(tenant, [], options);
+    expect(offer.messages[0]?.body).toBe("Hi Ana, Room 4,\nNorth");
+    await expect(quoteFor(await createTenant(), [], options)).rejects.toThrow();
+  });
+
+  it("serializes concurrent credit reservations and returns unused capacity on cancellation", async () => {
+    await db.update(organizations).set({ dailyCreditLimit: 100, monthlyCreditLimit: 100 })
+      .where(eq(organizations.id, tenant.organizationId));
+    const offers = await Promise.all([1, 2].map(i => quoteFor(tenant, [NUMBERS.ok(i)])));
+    const send = (offer: typeof offers[number]) => submitCampaign({ ...tenant,
+      quoteId: offer.id, name: "Spending limit", idempotencyKey: offer.id });
+    const results = await Promise.allSettled(offers.map(send));
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    const winner = results.find(result => result.status === "fulfilled")!;
+    const denied = results.find(result => result.status === "rejected")!;
+    expect(denied.reason).toMatchObject({ code: "QUOTA_EXCEEDED" });
+    await stopCampaign(winner.value.campaignId, tenant.organizationId);
+    await expect(send(await quoteFor(tenant, [NUMBERS.ok(3)]))).resolves.toMatchObject({ includedCount: 1 });
+  });
+
   it("prices a send from unique, eligible recipients", async () => {
     const quote = await quoteFor(tenant, [NUMBERS.ok(1), NUMBERS.ok(2), NUMBERS.ok(3)]);
     expect(quote.recipientCount).toBe(3);

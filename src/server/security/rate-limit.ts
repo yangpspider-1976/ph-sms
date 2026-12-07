@@ -23,6 +23,7 @@ import { enServerText } from "@/i18n/locales/en-server-text";
 
 export type LimitName =
   | "login"
+  | "reset"
   | "signup"
   | "upload"
   | "preview"
@@ -40,6 +41,7 @@ export const LIMITS: Record<LimitName, LimitRule> = {
   // Tight: this is the credential-guessing surface.
   login: { max: 10, windowSeconds: 300, description: enServerText.limitSubjects.login },
   mfa: { max: 10, windowSeconds: 300, description: enServerText.limitSubjects.mfa },
+  reset: { max: 5, windowSeconds: 900, description: enServerText.limitSubjects.login },
   signup: { max: 5, windowSeconds: 3600, description: enServerText.limitSubjects.signup },
   upload: { max: 20, windowSeconds: 3600, description: enServerText.limitSubjects.upload },
   preview: { max: 60, windowSeconds: 300, description: enServerText.limitSubjects.preview },

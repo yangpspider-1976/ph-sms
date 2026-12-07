@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CampaignOperations } from "./campaign-operations";
+import { isUuid } from "@/server/uuid";
 import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/server/db";
-import { campaigns, dispatchJobs, messageItems, organizations, providerEvents } from "@/server/db/schema";
+import { auditEvents, campaigns, dispatchJobs, messageItems, organizations, providerEvents } from "@/server/db/schema";
 import { requirePlatformAdmin } from "@/server/auth/context";
 import {
   Card,
@@ -37,11 +39,15 @@ const TONE: Record<string, Tone> = {
   CANCELLED: "neutral",
 };
 
-export default async function ActivityPage() {
+export default async function ActivityPage({ searchParams }: { searchParams: Promise<{ campaignId?: string }> }) {
   const { t, locale } = await getI18n();
 
   await requirePlatformAdmin();
 
+  const { campaignId } = await searchParams;
+  const [selected] = campaignId && isUuid(campaignId) ? await db.select().from(campaigns).where(eq(campaigns.id, campaignId)) : [];
+  const notes = selected ? await db.select().from(auditEvents).where(eq(auditEvents.objectId, selected.id))
+    .orderBy(desc(auditEvents.createdAt)).limit(50) : [];
   const [rows, totals, jobs, quarantined] = await Promise.all([
     db
       .select({
@@ -96,6 +102,15 @@ export default async function ActivityPage() {
         description={t.admin.activity.subheading}
       />
 
+      {selected ? <Card className="mb-5 p-5">
+        <h2 className="card-title">{campaignName(selected, t, locale)}</h2>
+        <p className="my-3 whitespace-pre-wrap">{selected.body}</p>
+        <p>{selected.approvalReason}</p>
+        <CampaignOperations id={selected.id} status={selected.status} />
+        {notes.filter(note => note.actorKind === "PLATFORM_ADMIN" && (note.metadata?.note || note.action === "campaign.rejected")).map(note => (
+          <p key={note.id}>{formatDateTime(note.createdAt, locale)} · {String(note.metadata?.note ?? note.metadata?.reason ?? "")}</p>
+        ))}
+      </Card> : null}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
         <Stat label={t.admin.activity.statAccepted} value={counts.accepted} />
         <Stat label={t.admin.activity.statDelivered} value={counts.delivered} hint={t.admin.activity.statDeliveredHint} />
@@ -152,7 +167,7 @@ export default async function ActivityPage() {
                   return (
                     <tr key={row.id}>
                       <td className="cell-title" title={name}>
-                        {name}
+                        <Link className="text-brand-700 underline" href={`/admin/activity?campaignId=${row.id}`}>{name}</Link>
                       </td>
                       <td className="cell-title text-muted" title={row.organizationName}>
                         {row.organizationName}

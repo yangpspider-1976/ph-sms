@@ -5,12 +5,12 @@ import { paymentEvents, payments } from "@/server/db/schema";
 import { env } from "@/server/env";
 import { debitWallet, ensureWallet, isUniqueViolation, postPurchase } from "./wallet";
 import {
-  findPackage,
   getPaymentProvider,
   newPaymentReference,
   type PaymentProvider,
   type VerifiedPaymentEvent,
 } from "@/server/providers/payments";
+import { getCatalog } from "./package-catalog";
 import { recordAudit } from "@/server/audit";
 
 /**
@@ -27,6 +27,8 @@ import { recordAudit } from "@/server/audit";
  *     payment.
  */
 
+export class PackageChangedError extends Error {}
+
 export type StartCheckoutResult = {
   paymentId: string;
   reference: string;
@@ -37,11 +39,15 @@ export async function startCheckout(input: {
   organizationId: string;
   userId: string;
   packageCode: string;
+  catalogVersion?: number;
   provider?: PaymentProvider;
 }): Promise<StartCheckoutResult> {
   const provider = input.provider ?? getPaymentProvider();
-  const pkg = findPackage(input.packageCode);
-  if (!pkg) throw new Error(`Unknown package ${input.packageCode}`);
+  const catalog = await getCatalog();
+  const pkg = catalog.packages.find(p => p.code === input.packageCode);
+  if (!pkg || (input.catalogVersion !== undefined && catalog.version !== input.catalogVersion)) {
+    throw new PackageChangedError("The credit package has changed. Review the current packages.");
+  }
 
   const reference = newPaymentReference();
   const session = await provider.createCheckout({

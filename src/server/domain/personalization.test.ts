@@ -8,13 +8,13 @@ import { maskNormalized } from "./phone";
 import { issueQuote, samplesForReview } from "./quote";
 import { submitCampaign } from "./submit";
 import { getWallet } from "./wallet";
-import { addSuppression } from "./suppression";
+import { addSuppression, findSuppressedNumbers } from "./suppression";
 import { dispatchCampaign } from "@/server/jobs/dispatch";
 import { runRetention } from "@/server/jobs/retention";
 import { MockSmsProvider } from "@/server/providers/sms";
 import { MOCK_DEFAULTS } from "@/server/config";
 import { personalizeMessage } from "./personalization";
-import { setPromotionalSelfService } from "./app-config";
+import { setConfigValue, setPromotionalSelfService } from "./app-config";
 
 let tenant: Tenant;
 beforeEach(async () => { await resetDb(); tenant = await createTenant(); });
@@ -93,13 +93,23 @@ describe("personalized sending", () => {
     await expect(submit(offer.id)).rejects.toMatchObject({ code: "QUOTE_INVALID" });
   });
 
+  it("applies the saved contact retention window and keeps the opt-out", async () => {
+    await setConfigValue({ key: "contactRetentionDays", value: 2, actorUserId: tenant.userId });
+    await contact(NUMBERS.ok(1), "Ana");
+    await db.update(contacts).set({ updatedAt: new Date(Date.now() - 3 * 86400000) });
+    await db.transaction(tx => addSuppression(tx, { normalized: NUMBERS.ok(1),
+      scope: "ORGANIZATION", organizationId: tenant.organizationId, reason: "Opted out", source: "OPERATOR_INTAKE" }));
+    expect((await runRetention()).contactsExpired).toBe(1);
+    expect((await findSuppressedNumbers(db, tenant.organizationId, [NUMBERS.ok(1)])).has(NUMBERS.ok(1))).toBe(true);
+  });
+
   it("redacts rendered messages and priced copies with message-detail retention", async () => {
     await contact(NUMBERS.ok(1), "Ana");
     const offer = await quote("Hi {{first_name}}");
     const campaign = await submit(offer.id);
     await dispatchCampaign(campaign.campaignId, { provider: new MockSmsProvider() });
     await runRetention(MOCK_DEFAULTS, new Date(Date.now() + (MOCK_DEFAULTS.messageDetailRetentionDays + 1) * 86_400_000));
-    expect((await db.select().from(quotes).where(eq(quotes.id, offer.id)))[0]?.messageSnapshot).toBeNull();
+    expect((await db.select().from(quotes).where(eq(quotes.id, offer.id)))[0]).toMatchObject({ messageSnapshot: null, recipientSnapshot: "" });
     expect((await db.select().from(messageItems).where(eq(messageItems.campaignId, campaign.campaignId)))[0]?.bodyEncrypted).toBeNull();
   });
 });

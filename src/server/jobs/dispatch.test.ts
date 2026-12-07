@@ -392,6 +392,22 @@ describe("draining without a worker process", () => {
     expect(await runNextJob("transient-worker")).toBe(false);
   });
 
+  it("doubles the delay after the second documented transient failure", async () => {
+    const { campaignId } = await submit([NUMBERS.transient], "second-backoff");
+    const config = { ...MOCK_DEFAULTS, dispatchLeaseSeconds: 10, maxDispatchAttempts: 4 };
+    const dispatch = () => dispatchCampaign(campaignId, { provider, config });
+    const ageAttempt = (seconds: number) => db.update(messageItems)
+      .set({ submittedAt: new Date(Date.now() - seconds * 1000) }).where(eq(messageItems.campaignId, campaignId));
+    await dispatch();
+    await ageAttempt(12);
+    await dispatch();
+    expect((await itemsOf(campaignId))[0]?.attempts).toBe(2);
+    await ageAttempt(12);
+    expect((await dispatch()).attempted).toBe(0);
+    await ageAttempt(22);
+    expect((await dispatch()).attempted).toBe(1);
+  });
+
   it("releases a deadline-limited claim without consuming attempts or charging", async () => {
     const result = await submit([NUMBERS.ok(1)], "paced-deadline");
     expect(await runNextJob("paced-worker", { deadline: Date.now() - 1 })).toBe(true);

@@ -22,7 +22,7 @@ import { enServerText } from "@/i18n/locales/en-server-text";
 export class ApprovalError extends Error {
   constructor(
     message: string,
-    readonly code: "NOT_FOUND" | "NOT_PENDING" | "SELF_APPROVAL",
+    readonly code: "NOT_FOUND" | "NOT_PENDING" | "SELF_APPROVAL" | "PLATFORM_REVIEW",
   ) {
     super(message);
     this.name = "ApprovalError";
@@ -61,6 +61,7 @@ export async function listPendingApproval(organizationId: string): Promise<Pendi
       and(
         eq(campaigns.organizationId, organizationId),
         eq(campaigns.status, "PENDING_APPROVAL"),
+        eq(campaigns.platformReview, false),
       ),
     )
     .orderBy(desc(campaigns.createdAt));
@@ -81,6 +82,8 @@ export async function approveCampaign(input: {
   approverUserId: string;
   /** Owners may release their own work; a dedicated Approver may not. */
   allowSelfApproval: boolean;
+  note?: string;
+  platformAdmin?: boolean;
 }): Promise<{ scheduledAt: Date | null }> {
   return db.transaction(async (tx) => {
     const campaign = (
@@ -103,6 +106,9 @@ export async function approveCampaign(input: {
         enServerText.notAwaitingApproval(campaign.status.toLowerCase().replace("_", " ")),
         "NOT_PENDING",
       );
+    }
+    if (campaign.platformReview && !input.platformAdmin) {
+      throw new ApprovalError(enServerText.platformReviewRequired, "PLATFORM_REVIEW");
     }
     if (!input.allowSelfApproval && campaign.createdBy === input.approverUserId) {
       throw new ApprovalError(
@@ -137,11 +143,13 @@ export async function approveCampaign(input: {
     await recordAudit(
       {
         action: "campaign.approved",
+        actorKind: input.platformAdmin ? "PLATFORM_ADMIN" : "USER",
         organizationId: input.organizationId,
         actorUserId: input.approverUserId,
         objectType: "campaign",
         objectId: campaign.id,
         metadata: {
+          ...(input.note ? { note: input.note } : {}),
           recipients: campaign.includedCount,
           reason: campaign.approvalReason,
           selfApproved: campaign.createdBy === input.approverUserId,
@@ -160,6 +168,7 @@ export async function rejectCampaign(input: {
   organizationId: string;
   approverUserId: string;
   reason: string;
+  platformAdmin?: boolean;
 }): Promise<{ releasedCentavos: number }> {
   return db.transaction(async (tx) => {
     const campaign = (
@@ -184,6 +193,9 @@ export async function rejectCampaign(input: {
       );
     }
 
+    if (campaign.platformReview && !input.platformAdmin) {
+      throw new ApprovalError(enServerText.platformReviewRequired, "PLATFORM_REVIEW");
+    }
     await tx
       .update(campaigns)
       .set({
@@ -228,6 +240,7 @@ export async function rejectCampaign(input: {
     await recordAudit(
       {
         action: "campaign.rejected",
+        actorKind: input.platformAdmin ? "PLATFORM_ADMIN" : "USER",
         organizationId: input.organizationId,
         actorUserId: input.approverUserId,
         objectType: "campaign",

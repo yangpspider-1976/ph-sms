@@ -2,10 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/server/db";
-import { mailSink, memberships, organizations, users, wallets } from "@/server/db/schema";
+import { mailSink, memberships, organizations, sessions, users, wallets } from "@/server/db/schema";
 import {
   createSession,
   destroySession,
@@ -14,7 +14,7 @@ import {
   verifyPassword,
 } from "@/server/auth/session";
 import { ACTIVE_ORG_COOKIE } from "@/server/auth/context";
-import { newToken } from "@/server/security/crypto";
+import { newToken, tokenLookup } from "@/server/security/crypto";
 import { verificationTokens } from "@/server/db/schema";
 import { recordAudit } from "@/server/audit";
 import { sendMail } from "@/server/providers/mail";
@@ -27,7 +27,7 @@ import {
 } from "@/server/security/rate-limit";
 import { headers } from "next/headers";
 import { enServerText } from "@/i18n/locales/en-server-text";
-import { getLocale } from "@/i18n/server";
+import { getDictionary, getLocale } from "@/i18n/server";
 import { renderEmail } from "@/server/domain/email-templates";
 
 export type ActionState = { error?: string; fieldErrors?: Record<string, string> } | null;
@@ -104,6 +104,7 @@ const signupSchema = z.object({
   address: z.string().min(5, enServerText.enterBusinessAddress),
   industry: z.string().min(2, enServerText.enterIndustry),
   websiteUrl: z.string().optional(),
+  expectedMonthlyMessages: z.coerce.number().int().positive().max(2_147_483_647, enServerText.enterVolume),
   intendedUsage: z.string().min(20, enServerText.describeIntendedUsage),
 });
 
@@ -143,6 +144,7 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
         industry: parsed.data.industry,
         websiteUrl: parsed.data.websiteUrl || null,
         contactName: parsed.data.fullName,
+        expectedMonthlyMessages: parsed.data.expectedMonthlyMessages,
         intendedUsage: parsed.data.intendedUsage,
       })
       .returning();
@@ -191,6 +193,57 @@ export async function signupAction(_prev: ActionState, formData: FormData): Prom
   });
 
   redirect("/verify-email?sent=1");
+}
+
+export async function requestPasswordReset(form: FormData): Promise<void> {
+  const email = z.email().max(254).safeParse(String(form.get("email") ?? "").trim().toLowerCase());
+  const client = await clientKey();
+  if (email.success && (!client || (await checkRateLimit("reset", "ip:" + client)).allowed)
+    && (await checkRateLimit("reset", "email:" + email.data)).allowed) {
+    const t = await getDictionary();
+    await db.transaction(async (tx) => {
+      const [user] = await tx.select().from(users)
+        .where(and(eq(users.email, email.data), isNull(users.disabledAt))).for("update");
+      if (!user) return;
+      const { token, lookup } = newToken();
+      await tx.insert(verificationTokens).values({ id: lookup, email: user.email, userId: user.id,
+        kind: "PASSWORD_RESET", expiresAt: new Date(Date.now() + 30 * 60_000) });
+      await sendMail({ to: user.email, subject: t.auth.recovery.heading, body: t.auth.recovery.emailBody,
+        link: `/reset-password?token=${token}` }, tx);
+      await recordAudit({ action: "auth.reset_requested", actorKind: "SYSTEM", objectType: "user", objectId: user.id }, tx);
+    }).catch(() => {
+      // Preserve the same anonymous response if the mail transport is unavailable.
+      console.error("Password recovery request could not be processed.");
+    });
+  }
+  redirect("/reset-password?sent=1");
+}
+
+export async function resetPassword(form: FormData): Promise<void> {
+  const token = String(form.get("token") ?? "");
+  const password = String(form.get("password") ?? "");
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) redirect("/reset-password?invalid=1");
+  if (password.length < 12 || password.length > 200) redirect(`/reset-password?token=${token}&short=1`);
+  const lookup = tokenLookup(token);
+  const changed = await db.transaction(async (tx) => {
+    const [record] = await tx.select().from(verificationTokens)
+      .where(and(eq(verificationTokens.id, lookup), eq(verificationTokens.kind, "PASSWORD_RESET")));
+    if (!record?.userId || record.consumedAt || record.expiresAt <= new Date()) return false;
+    const [user] = await tx.select().from(users).where(and(eq(users.id, record.userId),
+      eq(users.email, record.email), isNull(users.disabledAt))).for("update");
+    if (!user) return false;
+    const claimed = await tx.update(verificationTokens).set({ consumedAt: new Date() })
+      .where(and(eq(verificationTokens.id, lookup), isNull(verificationTokens.consumedAt),
+        gt(verificationTokens.expiresAt, new Date()))).returning({ id: verificationTokens.id });
+    if (!claimed.length) return false;
+    await tx.update(users).set({ passwordHash: await hashPassword(password) }).where(eq(users.id, user.id));
+    await tx.delete(sessions).where(eq(sessions.userId, user.id));
+    await tx.delete(verificationTokens).where(and(eq(verificationTokens.userId, user.id),
+      eq(verificationTokens.kind, "PASSWORD_RESET")));
+    await recordAudit({ action: "auth.password_reset", actorUserId: user.id, objectType: "user", objectId: user.id }, tx);
+    return true;
+  });
+  redirect(changed ? "/login" : "/reset-password?invalid=1");
 }
 
 /** Ends the session server-side — the row is deleted, not just the cookie. */

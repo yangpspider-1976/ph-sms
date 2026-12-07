@@ -2,11 +2,14 @@ import type { Metadata } from "next";
 import { desc, eq, gte, sql } from "drizzle-orm";
 import { requirePlatformAdmin } from "@/server/auth/context";
 import { db } from "@/server/db";
-import { campaigns, organizations } from "@/server/db/schema";
+import { reviewComplaint } from "@/server/actions/complaints";
+import { decrypt } from "@/server/security/crypto";
+import { abuseComplaints, campaigns, organizations, users } from "@/server/db/schema";
 import { getEditableContentPolicy } from "@/server/domain/app-config";
 import {
   Card,
   CardHeader,
+  Button,
   DataTable,
   EmptyState,
   Notice,
@@ -34,14 +37,22 @@ export const dynamic = "force-dynamic";
  * what those rules have actually caught. A policy nobody can see the effect of
  * tends to drift.
  */
-export default async function AbusePage() {
+export default async function AbusePage({ searchParams }: { searchParams: Promise<{ queue?: string }> }) {
   const { t, locale } = await getI18n();
 
   await requirePlatformAdmin();
 
   const since = new Date(Date.now() - 30 * 24 * 3600 * 1000);
 
-  const [policy, flagged, counts] = await Promise.all([
+  const { queue } = await searchParams;
+  const status = queue === "REVIEWING" || queue === "RESOLVED" ? queue : "OPEN";
+  const labels = { OPEN: t.supportPage.open, REVIEWING: t.supportPage.reviewing, RESOLVED: t.supportPage.resolved };
+  const [complaints, policy, flagged, counts] = await Promise.all([
+    db.select({ reference: abuseComplaints.reference, detail: abuseComplaints.detailEncrypted,
+      assignee: users.email, company: organizations.name, createdAt: abuseComplaints.createdAt })
+      .from(abuseComplaints).innerJoin(organizations, eq(abuseComplaints.organizationId, organizations.id))
+      .leftJoin(users, eq(abuseComplaints.assignedTo, users.id)).where(eq(abuseComplaints.status, status))
+      .orderBy(abuseComplaints.createdAt),
     getEditableContentPolicy(),
     db
       .select({
@@ -88,6 +99,24 @@ export default async function AbusePage() {
           {t.admin.abuse.warnBody}
         </Notice>
       </div>
+
+      <Card className="mt-5 p-5">
+        <h2 className="card-title">{t.supportPage.complaints}</h2>
+        <nav className="my-3 flex gap-4" aria-label={t.supportPage.complaints}>
+          {Object.entries(labels).map(([key, label]) => <Link key={key} href={`/admin/abuse?queue=${key}`}
+            aria-current={status === key ? "page" : undefined} className="underline">{label}</Link>)}
+        </nav>
+        {complaints.length === 0 && <p>{t.supportPage.noComplaints}</p>}
+        {complaints.map(item => <details key={item.reference} className="border-t py-3">
+          <summary>{item.reference} · {item.company} · {formatDateTime(item.createdAt, locale)} {item.assignee}</summary>
+          <p className="my-3 whitespace-pre-wrap">{decrypt(item.detail)}</p>
+          {status !== "RESOLVED" && <form action={reviewComplaint}>
+            <input type="hidden" name="reference" value={item.reference} />
+            <input type="hidden" name="next" value={status === "OPEN" ? "REVIEWING" : "RESOLVED"} />
+            <Button type="submit">{status === "OPEN" ? t.supportPage.claim : t.supportPage.resolve}</Button>
+          </form>}
+        </details>)}
+      </Card>
 
       <div className="mt-5">
         <PolicyEditor policy={policy} />

@@ -16,6 +16,7 @@ import {
   type Tone,
 } from "@/components/ui";
 import { IconDatabase } from "@/components/icons";
+import { CreditEntryForm } from "./credit-entry-form";
 import { ClearFreezeButton } from "./clear-freeze-button";
 import { getDictionary, getI18n } from "@/i18n/server";
 import { formatDateTime } from "@/i18n/format";
@@ -224,9 +225,10 @@ export default async function AdminCreditsPage() {
       </div>
 
       <div className="mt-5 max-w-3xl">
-        <Notice tone="info" title={t.admin.credits.adjustmentsTitle}>
-          {t.adminExtra.adjustmentsBody}
-        </Notice>
+        <Card className="p-5">
+          <h2 className="card-title">{t.admin.credits.adjustmentsTitle}</h2>
+          <CreditEntryForm organizations={walletRows.map(w => ({ id: w.organizationId, name: w.name }))} />
+        </Card>
       </div>
     </>
   );

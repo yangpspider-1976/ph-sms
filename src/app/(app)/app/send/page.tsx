@@ -10,6 +10,10 @@ import { listGroups } from "@/server/domain/groups";
 import { listTemplates } from "@/server/domain/templates";
 import { getEffectiveConfig, promotionalSelfServiceEnabled } from "@/server/domain/app-config";
 import { Card, Notice, PageHeader } from "@/components/ui";
+import { notFound } from "next/navigation";
+import { imports } from "@/server/db/schema";
+import { loadDraft } from "@/server/domain/drafts";
+import { isUuid } from "@/server/uuid";
 import { SendWizard } from "./send-wizard";
 import { getDictionary } from "@/i18n/server";
 
@@ -22,11 +26,11 @@ export const dynamic = "force-dynamic";
 export default async function SendPage({
   searchParams,
 }: {
-  searchParams: Promise<{ groupId?: string }>;
+  searchParams: Promise<{ groupId?: string; draftId?: string }>;
 }) {
   const t = await getDictionary();
 
-  const { groupId } = await searchParams;
+  const { groupId, draftId } = await searchParams;
   const ctx = await requireOrgContext();
   const orgId = ctx.org.organizationId;
 
@@ -42,6 +46,20 @@ export default async function SendPage({
       </>
     );
   }
+
+  const draft = draftId && isUuid(draftId) ? await loadDraft(orgId, ctx.user.id, draftId) : null;
+  if (draftId && !draft) notFound();
+  const importId = draft?.values.importId;
+  const [upload] = importId ? await db.select().from(imports).where(and(
+    eq(imports.id, importId), eq(imports.organizationId, orgId), eq(imports.createdBy, ctx.user.id),
+  )) : [];
+  const ready = upload?.status === "READY" && upload.expiresAt && upload.expiresAt > new Date();
+  const initialCsv = ready ? {
+    importId: upload.id, filename: upload.filename, columns: [], counts: {
+      rawRows: upload.rawRowCount, eligible: upload.eligibleCount, blank: upload.blankCount,
+      invalid: upload.invalidCount, duplicate: upload.duplicateCount, suppressed: upload.suppressedCount, overCeiling: 0,
+    },
+  } : null;
 
   // The settings in force, not the code defaults: the live estimate must use
   // the price the quote will use, and an admin can change it.
@@ -76,9 +94,13 @@ export default async function SendPage({
         templates={savedTemplates.map((tpl) => ({ id: tpl.id, name: tpl.name, body: tpl.body }))}
         testRecipients={testRecipients}
         groups={groups.map((g) => ({ id: g.id, name: g.name, memberCount: g.memberCount }))}
-        initialGroupId={groupId}
+        key={draft?.id ?? "new"}
+        draft={draft}
+        initialCsv={initialCsv}
+        initialGroupId={draft?.values.groupId || groupId}
         promotionalAllowed={promotionalAllowed}
         limits={{
+          maxUploadBytes: config.maxUploadBytes,
           ceiling: config.selfServiceCeiling,
           maxSegments: config.maxSegmentsPerMessage,
           maxScheduleDays: config.maxScheduleDays,

@@ -439,7 +439,8 @@ export async function expireImports(tx: DbOrTx = db, now = new Date()): Promise<
   const due = await tx
     .select({ id: imports.id })
     .from(imports)
-    .where(and(lt(imports.expiresAt, now), eq(imports.status, "READY")));
+    .where(and(lt(imports.expiresAt, now), eq(imports.status, "READY")))
+    .for("update");
 
   if (due.length === 0) return 0;
   const ids = due.map((d) => d.id);

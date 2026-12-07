@@ -24,6 +24,7 @@ export default async function LoginPage() {
 
       <div className="mt-8">
         <LoginForm />
+        <Link href="/reset-password" className="mt-3 inline-block text-brand-700 underline">{t.auth.recovery.heading}</Link>
       </div>
 
       <p className="mt-6 text-center text-[13px] text-muted">

@@ -74,6 +74,9 @@ export function InquiryForm() {
         >
           <Input id="estimatedVolume" name="estimatedVolume" type="number" min={1} required />
         </Field>
+        <Field label={t.bulk.monthlyForecast} htmlFor="monthlyForecast" error={err("monthlyForecast")}>
+          <Input id="monthlyForecast" name="monthlyForecast" type="number" min={1} max={2147483647} />
+        </Field>
         <Field label={t.bulk.frequency} htmlFor="frequency" required error={err("frequency")}>
           <Input id="frequency" name="frequency" placeholder={t.bulk.frequencyPlaceholder} required />
         </Field>

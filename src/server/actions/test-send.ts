@@ -5,7 +5,8 @@ import { z } from "zod";
 import { authorize } from "@/server/auth/context";
 import { listTestRecipients, sendTest, TestSendError } from "@/server/domain/test-send";
 import { checkRateLimit } from "@/server/security/rate-limit";
-import { formatCentavos, MOCK_DEFAULTS } from "@/server/config";
+import { getEffectiveConfig } from "@/server/domain/app-config";
+import { formatCentavos } from "@/server/config";
 import { recordAudit } from "@/server/audit";
 import { dispatchAfterResponse } from "@/server/jobs/dispatch-after-response";
 import { enServerText } from "@/i18n/locales/en-server-text";
@@ -44,7 +45,7 @@ export async function sendTestAction(raw: unknown): Promise<TestSendActionResult
       body: parsed.data.body,
       purpose: "INFORMATIONAL",
       idempotencyKey: parsed.data.idempotencyKey,
-      config: MOCK_DEFAULTS,
+      config: await getEffectiveConfig(),
     });
 
     await recordAudit({

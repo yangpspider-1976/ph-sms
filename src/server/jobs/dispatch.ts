@@ -151,6 +151,7 @@ export async function runNextJob(
         status: job.attempts >= config.maxDispatchAttempts ? "FAILED" : "PENDING",
         leaseOwner: null,
         leaseExpiresAt: null,
+        runAt: new Date(Date.now() + config.dispatchLeaseSeconds * 1000 * 2 ** Math.min(job.attempts - 1, 10)),
         lastError: message.slice(0, 500),
         updatedAt: new Date(),
       })
@@ -234,7 +235,9 @@ export async function dispatchCampaign(
     .where(
       and(
         eq(messageItems.campaignId, campaignId),
-        inArray(messageItems.submissionStatus, ["PENDING"]),
+        eq(messageItems.submissionStatus, "PENDING"),
+        sql`(${messageItems.attempts} = 0 or ${messageItems.submittedAt} is null or
+          ${messageItems.submittedAt} + (${config.dispatchLeaseSeconds} * power(2, least(${messageItems.attempts} - 1, 10))) * interval '1 second' <= now())`,
       ),
     );
 
@@ -291,7 +294,7 @@ export async function dispatchCampaign(
       .update(messageItems)
       .set({ submissionStatus: "SUBMITTING", updatedAt: new Date() })
       .where(
-        and(eq(messageItems.id, item.id), eq(messageItems.submissionStatus, "PENDING")),
+        and(eq(messageItems.id, item.id), eq(messageItems.submissionStatus, "PENDING"), eq(messageItems.attempts, item.attempts)),
       )
       .returning({ id: messageItems.id });
     if (taken.length === 0) continue;
@@ -618,19 +621,21 @@ export async function finishIfDone(campaignId: string): Promise<boolean> {
 export async function stopCampaign(
   campaignId: string,
   organizationId: string,
+  actor?: { id: string; kind: "USER" | "PLATFORM_ADMIN"; note?: string },
 ): Promise<{ prevented: number; alreadyAccepted: number; unresolved: number }> {
-  const result = await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     // Ownership is established first. Without this, knowing a campaign id would
     // be enough to cancel another tenant's messages, because the per-item
     // update below matches on campaign id.
     const owned = (
       await tx
-        .select({ id: campaigns.id })
+        .select({ id: campaigns.id, status: campaigns.status })
         .from(campaigns)
         .where(and(eq(campaigns.id, campaignId), eq(campaigns.organizationId, organizationId)))
+        .for("update")
         .limit(1)
     )[0];
-    if (!owned) return { prevented: 0, alreadyAccepted: 0, unresolved: 0 };
+    if (!owned || owned.status === "PENDING_APPROVAL" || owned.status === "DRAFT") return { prevented: 0, alreadyAccepted: 0, unresolved: 0 };
 
     await tx
       .update(campaigns)
@@ -692,20 +697,16 @@ export async function stopCampaign(
       .set({ status: "DONE", leaseOwner: null, leaseExpiresAt: null })
       .where(eq(dispatchJobs.campaignId, campaignId));
 
-    return {
+    const result = {
       prevented: cancelled.length,
       alreadyAccepted: counts[0]?.accepted ?? 0,
       unresolved: counts[0]?.unresolved ?? 0,
     };
+    await recordAudit({
+      action: "campaign.stopped", organizationId, objectType: "campaign", objectId: campaignId,
+      actorUserId: actor?.id, actorKind: actor?.kind,
+      metadata: { ...result, ...(actor?.note ? { note: actor.note } : {}) },
+    }, tx);
+    return result;
   });
-
-  await recordAudit({
-    action: "campaign.stopped",
-    organizationId,
-    objectType: "campaign",
-    objectId: campaignId,
-    metadata: result,
-  });
-
-  return result;
 }

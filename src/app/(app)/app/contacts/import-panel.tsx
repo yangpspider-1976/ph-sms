@@ -222,7 +222,7 @@ function fieldLabel(t: Dictionary, field: ContactField): string {
  * upload form, `column_<position>`, sent with the same file when the customer
  * previews again.
  */
-function ColumnMatcher({ columns, error }: { columns: ColumnChoice[]; error: string | null }) {
+export function ColumnMatcher({ columns, error }: { columns: ColumnChoice[]; error: string | null }) {
   const t = useT();
   const localizeServerText = useServerText();
   const panel = t.contacts.importPanel;

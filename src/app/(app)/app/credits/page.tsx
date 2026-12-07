@@ -4,7 +4,7 @@ import { db } from "@/server/db";
 import { ledgerEntries, payments } from "@/server/db/schema";
 import { requireOrgContext } from "@/server/auth/context";
 import { getWallet } from "@/server/domain/wallet";
-import { DEMO_PACKAGES } from "@/server/providers/payments";
+import { getCatalog } from "@/server/domain/package-catalog";
 import { startTopUpAction } from "@/server/actions/billing";
 import { formatCentavos } from "@/server/config";
 import { demoFeaturesEnabled } from "@/server/env";
@@ -50,13 +50,14 @@ const PAYMENT_TONE: Record<string, Tone> = {
   DISPUTED: "danger",
 };
 
-export default async function CreditsPage() {
+export default async function CreditsPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { t, locale } = await getI18n();
 
   const ctx = await requireOrgContext();
   const orgId = ctx.org.organizationId;
 
-  const [wallet, entries, recentPayments] = await Promise.all([
+  const [catalog, query, wallet, entries, recentPayments] = await Promise.all([
+    getCatalog(), searchParams,
     getWallet(orgId),
     db
       .select()
@@ -78,6 +79,8 @@ export default async function CreditsPage() {
         title={t.credits.title}
         description={t.credits.subheading}
       />
+
+      {query.error === "package" && <Notice tone="warning" title={t.adminPricing.changed}>{t.adminPricing.review}</Notice>}
 
       {wallet.sendingFrozen ? (
         <div className="mb-5">
@@ -115,14 +118,16 @@ export default async function CreditsPage() {
               : t.creditsExtra.choosePackage}
           </p>
           <div className="mt-4 flex flex-wrap gap-3">
-            {DEMO_PACKAGES.map((pkg) => (
+            {catalog.packages.map((pkg) => (
               <form key={pkg.code} action={startTopUpAction}>
+                <input type="hidden" name="catalogVersion" value={catalog.version} />
                 <input type="hidden" name="packageCode" value={pkg.code} />
                 <Button type="submit" variant="secondary" className="flex-col items-start gap-0.5 py-3">
                   <span className="text-[14px] font-bold">{formatCentavos(pkg.creditCentavos)}</span>
                   {/* Full strength: dimmed, the teal fell below 4.5:1. */}
                   <span className="text-[12px] font-medium">
-                    {(t.creditsExtra.packageLabels as Record<string, string>)[pkg.code] ?? pkg.label}
+                    {catalog.version ? pkg.label : (t.creditsExtra.packageLabels as Record<string, string>)[pkg.code] ?? pkg.label}
+                    {` · ${t.adminPricing.price} ${formatCentavos(pkg.amountCentavos)}`}
                   </span>
                 </Button>
               </form>

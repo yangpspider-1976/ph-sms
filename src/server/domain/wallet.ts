@@ -321,7 +321,7 @@ export async function postPurchase(
     paymentId?: string | null;
     actorUserId?: string | null;
     reason?: string;
-    type?: "PURCHASE" | "ADJUSTMENT" | "REFUND";
+    type?: "PURCHASE" | "ADJUSTMENT" | "REFUND" | "PROMOTION";
   },
 ): Promise<void> {
   if (input.amountCentavos <= 0) throw new WalletError("Non-positive credit.", "INVALID_AMOUNT");
@@ -369,7 +369,7 @@ export async function debitWallet(
     operationRef: string;
     actorUserId?: string | null;
     reason: string;
-    type?: "ADJUSTMENT" | "CHARGE";
+    type?: "ADJUSTMENT" | "CHARGE" | "EXPIRY";
     allowDebt?: boolean;
   },
 ): Promise<{ debtCentavos: number; frozen: boolean }> {

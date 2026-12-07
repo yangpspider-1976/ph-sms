@@ -91,6 +91,7 @@ export default async function InquiriesPage() {
 
                 <dl className="mt-4 grid gap-x-8 gap-y-2 text-[13px] sm:grid-cols-3">
                   <Detail label={t.adminExtra.rowVolume} value={inquiry.estimatedVolume.toLocaleString()} />
+                  <Detail label={t.bulk.monthlyForecast} value={inquiry.monthlyForecast?.toLocaleString() ?? "—"} />
                   <Detail label={t.adminExtra.rowFrequency} value={inquiry.frequency} />
                   <Detail label={t.adminExtra.rowPreferredDate} value={inquiry.preferredDate} />
                   <Detail label={t.adminExtra.rowAudience} value={inquiry.audience} />

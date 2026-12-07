@@ -37,6 +37,8 @@ export default async function CustomersPage() {
       createdAt: organizations.createdAt,
       dailyLimit: organizations.dailyDestinationLimit,
       monthlyLimit: organizations.monthlyDestinationLimit,
+      dailyCredit: organizations.dailyCreditLimit,
+      monthlyCredit: organizations.monthlyCreditLimit,
       balance: wallets.postedBalanceCentavos,
       held: wallets.heldCentavos,
       frozen: wallets.sendingFrozen,
@@ -108,6 +110,8 @@ export default async function CustomersPage() {
                     organizationId={org.id}
                     daily={org.dailyLimit ?? MOCK_DEFAULTS.dailyDestinationQuota}
                     monthly={org.monthlyLimit ?? MOCK_DEFAULTS.monthlyDestinationQuota}
+                    dailyCredit={org.dailyCredit}
+                    monthlyCredit={org.monthlyCredit}
                     usingDefaults={org.dailyLimit === null}
                   />
                 </div>

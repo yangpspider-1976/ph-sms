@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { analyzeMessage, validateMessageBody } from "@/server/domain/segments";
@@ -9,6 +9,8 @@ import { normalizePhone, splitPastedNumbers } from "@/server/domain/phone";
 import {
   confirmSendAction,
   createQuoteAction,
+  saveDraftAction,
+  previewCostAction,
   type QuoteView,
 } from "@/server/actions/campaigns";
 import {
@@ -28,6 +30,11 @@ import type { TestRecipient } from "@/server/domain/test-send";
 import { loadGroupRecipientsAction } from "@/server/actions/groups";
 import { useLocale, useServerText, useT } from "@/i18n/client";
 import { formatDateTime, platformWallTimeToDate } from "@/i18n/format";
+import { previewSendUploadAction } from "@/server/actions/contacts";
+import type { DraftRef, DraftValues } from "@/server/domain/drafts";
+import type { ImportPreview } from "@/server/domain/contacts";
+import type { ColumnChoice } from "@/server/domain/csv";
+import { ColumnMatcher } from "../contacts/import-panel";
 import { FileDrop } from "@/components/file-drop";
 import type { Dictionary } from "@/i18n/dictionaries";
 import type { Locale } from "@/i18n/config";
@@ -44,6 +51,7 @@ type Sender = { id: string; value: string; supportsInboundReplies: boolean };
 type Template = { id: string; name: string; body: string };
 
 type Limits = {
+  maxUploadBytes: number;
   ceiling: number;
   maxSegments: number;
   maxScheduleDays: number;
@@ -75,6 +83,8 @@ export function SendWizard({
   groups,
   initialGroupId,
   promotionalAllowed = false,
+  draft,
+  initialCsv,
 }: {
   senders: Sender[];
   templates: Template[];
@@ -82,6 +92,8 @@ export function SendWizard({
   testRecipients: TestRecipient[];
   groups: Array<{ id: string; name: string; memberCount: number }>;
   initialGroupId?: string;
+  draft: (DraftRef & { name: string; values: DraftValues }) | null;
+  initialCsv: (Pick<ImportPreview, "importId" | "counts" | "columns"> & { filename: string }) | null;
   /** Whether an admin has allowed promotional messages through normal sending. */
   promotionalAllowed?: boolean;
 }) {
@@ -91,26 +103,37 @@ export function SendWizard({
 
   const [step, setStep] = useState(0);
   const [mode, setMode] = useState<"manual" | "csv" | "group">(
-    initialGroupId ? "group" : "manual",
+    draft?.values.mode ?? (initialGroupId ? "group" : "manual"),
   );
   const [groupId, setGroupId] = useState(initialGroupId ?? "");
   const [groupRows, setGroupRows] = useState<string[]>([]);
   const [groupLabel, setGroupLabel] = useState<string | null>(null);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [groupLoading, setGroupLoading] = useState(false);
-  const [pasted, setPasted] = useState("");
-  const [fileName, setFileName] = useState<string | null>(null);
-  const [fileRows, setFileRows] = useState<string[]>([]);
+  const [pasted, setPasted] = useState(draft?.values.pasted ?? "");
+  const [fileName, setFileName] = useState<string | null>(initialCsv?.filename ?? null);
+  const [csv, setCsv] = useState<(Pick<ImportPreview, "importId" | "counts" | "columns"> & Partial<Pick<ImportPreview, "sample" | "columnMapping">>) | null>(initialCsv);
+  const [columns, setColumns] = useState<ColumnChoice[] | null>(null);
+  const fileRef = useRef<File | undefined>(undefined);
+  const uploadVersion = useRef(0);
+  const [reading, setReading] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
-  const [senderId, setSenderId] = useState(senders[0]?.id ?? "");
-  const [body, setBody] = useState("");
-  const [purpose, setPurpose] = useState<"INFORMATIONAL" | "PROMOTIONAL">("INFORMATIONAL");
-  const [timing, setTiming] = useState<"now" | "later">("now");
-  const [scheduledAt, setScheduledAt] = useState("");
+  const [senderId, setSenderId] = useState(draft?.values.senderId ?? senders[0]?.id ?? "");
+  const [body, setBody] = useState(draft?.values.body ?? "");
+  const [purpose, setPurpose] = useState<"INFORMATIONAL" | "PROMOTIONAL">(draft?.values.purpose ?? "INFORMATIONAL");
+  const [timing, setTiming] = useState<"now" | "later">(draft?.values.timing ?? "now");
+  const [scheduledAt, setScheduledAt] = useState(draft?.values.scheduledAt ?? "");
   const [authorized, setAuthorized] = useState(false);
-  const [campaignName, setCampaignName] = useState("");
+  const [campaignName, setCampaignName] = useState(draft?.name ?? "");
+  const [ref, setRef] = useState<DraftRef | undefined>(draft ? { id: draft.id, version: draft.version } : undefined);
+  const newDraftId = useRef<string | null>(null);
+  const [draftMessage, setDraftMessage] = useState("");
+  const groupRequest = useRef(0);
+  useEffect(() => {
+    if (initialGroupId) loadGroup(initialGroupId);
+  }, [initialGroupId]);
   const [quote, setQuote] = useState<QuoteView | null>(null);
-  const [error, setError] = useState<{ message: string; code: string } | null>(null);
+  const [error, setError] = useState<{ message: string; code: string; supportRef: string } | null>(null);
   const [pending, startTransition] = useTransition();
   const router = useRouter();
 
@@ -121,18 +144,20 @@ export function SendWizard({
    */
   const [idempotencyKey, setIdempotencyKey] = useState("");
 
+  const quoteRevision = useRef(0);
   // A change after review requires a new offer, so confirmation never sends stale text.
   useEffect(() => {
+    quoteRevision.current++;
     setQuote(null);
     setStep((current) => current === 2 ? 1 : current);
-  }, [body, senderId, purpose, timing, scheduledAt, pasted, fileRows, groupRows, mode]);
+  }, [body, senderId, purpose, timing, scheduledAt, pasted, csv, groupRows, mode]);
 
-  const rawEntries =
+  const rawEntries = useMemo(() =>
     mode === "manual"
       ? splitPastedNumbers(pasted)
       : mode === "csv"
-        ? fileRows
-        : groupRows;
+        ? []
+        : groupRows, [pasted, mode, groupRows]);
 
   /** Client-side preview of the same rules the server enforces. */
   const recipients = useMemo(() => {
@@ -151,8 +176,12 @@ export function SendWizard({
       }
       seen.add(result.normalized);
     }
-    return { unique: [...seen], invalid, duplicate, raw: rawEntries.length };
-  }, [rawEntries]);
+    if (mode === "csv" && csv) {
+      const c = csv.counts;
+      return { unique: c.eligible + c.suppressed, invalid: c.invalid + c.blank, duplicate: c.duplicate, raw: c.rawRows };
+    }
+    return { unique: seen.size, invalid, duplicate, raw: rawEntries.length };
+  }, [rawEntries, mode, csv]);
 
   const info = analyzeMessage(body);
   const personalized = personalizationFields(body).length > 0;
@@ -164,11 +193,26 @@ export function SendWizard({
     allowVariables: true,
   });
 
-  const includedCount = Math.min(recipients.unique.length, limits.ceiling);
-  const overCeiling = Math.max(recipients.unique.length - limits.ceiling, 0);
-  const estimatedCost = includedCount * info.segments * limits.unitPriceCentavos;
+  const includedCount = Math.min(mode === "csv" && csv ? csv.counts.eligible : recipients.unique, limits.ceiling);
+  const overCeiling = Math.max(recipients.unique - limits.ceiling, 0);
+  const [estimate, setEstimate] = useState<Awaited<ReturnType<typeof previewCostAction>>>(null);
+  const importId = mode === "csv" ? csv?.importId : undefined;
+  useEffect(() => {
+    setEstimate(null);
+    if (step !== 1 || !senderId || !body.trim() || (!rawEntries.length && !importId)) return;
+    let active = true;
+    const timer = setTimeout(() => {
+      void previewCostAction({ senderIdentityId: senderId, purpose, body, recipients: rawEntries, importId })
+        .then(value => { if (active) setEstimate(value); }).catch(() => { if (active) setEstimate(null); });
+    }, 450);
+    return () => { active = false; clearTimeout(timer); };
+  }, [step, senderId, purpose, body, rawEntries, importId]);
+  const quotedCost = step === 2 && quote ? {
+    recipients: quote.recipientCount, segments: quote.segmentTotal, cost: quote.totalCentavos,
+    encoding: quote.encoding, suppressed: quote.exclusions.suppressed,
+  } : estimate;
 
-  const recipientsReady = includedCount > 0;
+  const recipientsReady = includedCount > 0 && !(mode === "csv" && (reading || columns));
   const messageReady = body.trim().length > 0 && bodyCheck.ok && Boolean(senderId);
   // The field is labelled Asia/Manila, so the value is read as Manila time
   // whatever the computer's own clock is set to.
@@ -178,15 +222,17 @@ export function SendWizard({
 
   /** Asks the server to price the send. The result, not the preview, is binding. */
   function loadGroup(nextGroupId: string) {
+    const request = ++groupRequest.current;
     setGroupId(nextGroupId);
     setGroupError(null);
     setGroupLabel(null);
     setGroupRows([]);
-    if (!nextGroupId) return;
+    if (!nextGroupId) { setGroupLoading(false); return; }
 
     setGroupLoading(true);
     void loadGroupRecipientsAction(nextGroupId)
       .then((outcome) => {
+        if (request !== groupRequest.current) return;
         if (outcome.ok) {
           setGroupRows(outcome.numbers);
           setGroupLabel(outcome.name);
@@ -194,11 +240,29 @@ export function SendWizard({
           setGroupError(outcome.message);
         }
       })
-      .finally(() => setGroupLoading(false));
+      .catch(() => { if (request === groupRequest.current) setGroupError(t.contactsExtra.uploadFailed); })
+      .finally(() => { if (request === groupRequest.current) setGroupLoading(false); });
+  }
+
+  function saveDraft() {
+    setDraftMessage("");
+    const name = campaignName.trim() || defaultCampaignName(t, locale);
+    startTransition(async () => {
+      newDraftId.current ??= crypto.randomUUID();
+      const result = await saveDraftAction({ ref: ref ?? { id: newDraftId.current, version: 0 }, name,
+        values: { mode, pasted: mode === "manual" ? pasted : "", groupId: mode === "group" ? groupId : "",
+          importId: mode === "csv" ? csv?.importId ?? null : null, senderId, body, purpose, timing, scheduledAt } });
+      if (result.ok) {
+        setRef({ id: result.id, version: result.version });
+        setCampaignName(name);
+        setDraftMessage(t.serverText.saved);
+      } else setDraftMessage(localizeServerText(result.message));
+    });
   }
 
   function requestQuote() {
     if (!scheduleReady) return;
+    const revision = ++quoteRevision.current;
     setError(null);
     startTransition(async () => {
       const result = await createQuoteAction({
@@ -206,10 +270,12 @@ export function SendWizard({
         body,
         purpose,
         recipients: rawEntries,
+        importId: mode === "csv" ? csv?.importId : undefined,
         scheduledAt: scheduledFor ? scheduledFor.toISOString() : null,
       });
+      if (revision !== quoteRevision.current) return;
       if (!result.ok) {
-        setError({ message: result.error, code: result.code });
+        setError({ message: result.error, code: result.code, supportRef: result.supportRef });
         return;
       }
       setQuote(result.quote);
@@ -219,45 +285,56 @@ export function SendWizard({
   }
 
   function confirmSend() {
-    if (!quote) return;
+    if (!quote || !authorized) return;
     setError(null);
     startTransition(async () => {
       const result = await confirmSendAction({
         quoteId: quote.quoteId,
+        authorized,
+        draft: ref,
         name: campaignName.trim() || defaultCampaignName(t, locale),
         idempotencyKey,
       });
       if (!result.ok) {
-        setError({ message: result.error, code: result.code });
+        setError({ message: result.error, code: result.code, supportRef: result.supportRef });
         // A stale or spent quote has to be re-priced before trying again.
-        if (result.code === "QUOTE_INVALID") setQuote(null);
+        if (result.code === "QUOTE_INVALID") { setQuote(null); setStep(1); }
         return;
       }
       router.push(`/app/campaigns/${result.campaignId}`);
     });
   }
 
-  async function handleFile(file: File | undefined) {
-    if (!file) return;
+  async function handleFile(file: File | undefined, mapping = new FormData()) {
+    const version = ++uploadVersion.current;
+    fileRef.current = file;
+    setCsv(null);
+    setColumns(null);
     setFileError(null);
-    const text = await file.text();
-    const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
-    if (lines.length === 0) {
-      setFileError(t.send.fileEmpty);
+    setFileName(null);
+    setReading(false);
+    if (!file) return;
+    if (file.size > limits.maxUploadBytes) {
+      setFileError(t.contactsExtra.fileTooLarge(Math.round(limits.maxUploadBytes / 1024 / 1024)));
       return;
     }
-    // Client-side preview only. The server re-parses the upload with a real CSV
-    // parser and is the authority on which rows are eligible.
-    const header = lines[0]!.toLowerCase();
-    const hasHeader = header.includes("phone_number");
-    if (!hasHeader) {
-      setFileError(t.send.fileNeedsColumn("phone_number"));
-      return;
+    mapping.set("file", file);
+    setReading(true);
+    try {
+      const result = await previewSendUploadAction(mapping);
+      if (version !== uploadVersion.current) return;
+      if (!result.ok) {
+        setColumns(result.columns ?? null);
+        setFileError(localizeServerText(result.message));
+        return;
+      }
+      setCsv(result.preview);
+      setFileName(file.name);
+    } catch {
+      if (version === uploadVersion.current) setFileError(t.contactsExtra.uploadFailed);
+    } finally {
+      if (version === uploadVersion.current) setReading(false);
     }
-    const index = header.split(",").findIndex((h) => h.trim() === "phone_number");
-    const values = lines.slice(1).map((line) => (line.split(",")[index] ?? "").trim());
-    setFileName(file.name);
-    setFileRows(values);
   }
 
   return (
@@ -308,7 +385,7 @@ export function SendWizard({
                   />
                 </Field>
               </div>
-            ) : (
+            ) : mode === "csv" ? (
               <div className="mt-4">
                 {/* The wizard reads the file itself and lists the result below,
                     so the box does not hold on to it. */}
@@ -321,17 +398,31 @@ export function SendWizard({
                   onFile={handleFile}
                 />
 
-                <Link
-                  href="/app/contacts/template.csv"
+                {reading ? <p role="status">{t.contacts.importPanel.reading}</p> : null}
+                {columns ? (
+                  <form onSubmit={(event) => {
+                    event.preventDefault();
+                    void handleFile(fileRef.current, new FormData(event.currentTarget));
+                  }}>
+                    <ColumnMatcher columns={columns} error={fileError} />
+                    <Button type="submit">{t.contacts.importPanel.previewWithColumns}</Button>
+                  </form>
+                ) : csv && fileRef.current ? (
+                  <button type="button" onClick={() => setColumns(csv.columns)} className="text-brand-700 underline">
+                    {t.contacts.importPanel.changeMatching}
+                  </button>
+                ) : null}
+                <a
+                  href="/app/exports?kind=template"
                   className="mt-2 flex items-center gap-2 py-1 text-[13px] font-semibold text-brand-600 hover:underline"
                 >
                   <IconDocument size={15} /> {t.send.downloadTemplate}
                   <span className="font-normal text-muted">
                     {t.send.templateHint}
                   </span>
-                </Link>
+                </a>
 
-                {fileError ? (
+                {fileError && !columns ? (
                   <div className="mt-3">
                     <Notice tone="danger" title={t.send.fileUnreadable}>
                       {fileError}
@@ -339,6 +430,8 @@ export function SendWizard({
                   </div>
                 ) : null}
 
+                {csv?.columnMapping && <p className="mt-2 text-sm">{csv.columnMapping.filter(c => c.used).map(c => `${c.header} → ${localizeServerText(c.field)}`).join(" · ")}</p>}
+                {csv?.sample && <p className="text-sm">{csv.sample.filter(r => r.status === "ELIGIBLE" && r.masked).slice(0, 5).map(r => r.masked).join(", ")}</p>}
                 {fileName ? (
                   <div className="mt-3 flex flex-wrap items-center gap-3 border border-line px-3 py-2.5">
                     <span className="flex h-8 w-8 items-center justify-center rounded-full bg-neutral-bg text-neutral-fg">
@@ -370,8 +463,7 @@ export function SendWizard({
                     <button
                       type="button"
                       onClick={() => {
-                        setFileName(null);
-                        setFileRows([]);
+                        void handleFile(undefined);
                       }}
                       aria-label={t.send.removeFile}
                       className="text-muted hover:text-ink"
@@ -381,7 +473,7 @@ export function SendWizard({
                   </div>
                 ) : null}
               </div>
-            )}
+            ) : null}
 
             {mode === "group" ? (
               <div className="mt-4">
@@ -623,9 +715,11 @@ export function SendWizard({
             </div>
           </div>
 
+          <Button variant="ghost" onClick={saveDraft} disabled={pending || reading}>{t.send.saveDraft}</Button>
+          {draftMessage ? <p role="status">{draftMessage}</p> : null}
           {error ? (
             <div className="mt-5">
-              <Notice tone="danger" title={t.send.notAccepted}>
+              <Notice tone="danger" title={t.send.notAccepted} support={t.components.supportReference(error.supportRef)}>
                 {localizeServerText(error.message)}
               </Notice>
             </div>
@@ -638,6 +732,7 @@ export function SendWizard({
             name={campaignName}
             onNameChange={setCampaignName}
             onConfirm={confirmSend}
+            authorized={authorized}
             pending={pending}
             defaultName={defaultCampaignName(t, locale)}
           />
@@ -664,15 +759,15 @@ export function SendWizard({
             <p className="mt-0.5 text-[12.5px] text-muted">{t.send.finalCostNote}</p>
             <p className="mt-0.5 text-[12.5px] text-muted">{t.send.basedOnSegments}</p>
             {personalized ? <p className="mt-2 text-[12.5px] text-muted">{t.personalization.costHint}</p> : null}
-            {!personalized && includedCount > 0 && info.segments > 0 ? (
+            {quotedCost ? (
               <p className="mt-2 text-[15px] font-extrabold text-ink">
-                {peso(estimatedCost)}
+                {peso(quotedCost.cost)}
                 <span className="ml-1 text-[12px] font-medium text-muted">
-                  ({includedCount} × {t.common.segments(info.segments)})
+                  {t.send.rowRecipients} {quotedCost.recipients} · {t.common.segments(quotedCost.segments)} · {quotedCost.encoding}
                 </span>
               </p>
             ) : null}
-            {!personalized && estimatedCost > limits.availableCentavos ? (
+            {quotedCost && quotedCost.cost > limits.availableCentavos ? (
               <p className="mt-2 text-[12.5px] font-semibold text-danger-fg">
                 {t.send.overAvailable(peso(limits.availableCentavos))}
               </p>
@@ -724,6 +819,7 @@ function ReviewPanel({
   onNameChange,
   onConfirm,
   pending,
+  authorized,
   defaultName,
 }: {
   quote: QuoteView;
@@ -731,6 +827,7 @@ function ReviewPanel({
   onNameChange: (value: string) => void;
   onConfirm: () => void;
   pending: boolean;
+  authorized: boolean;
   defaultName: string;
 }) {
   const t = useT();
@@ -779,7 +876,7 @@ function ReviewPanel({
           value={
             quote.scheduledAt
               ? t.send.scheduledFor(manila(quote.scheduledAt))
-              : t.send.immediately
+              : `${t.send.immediately} · ${t.send.manilaNow(manila(quote.reviewedAt))}`
           }
         />
       </dl>
@@ -849,7 +946,7 @@ function ReviewPanel({
       )}
 
       <div className="mt-5 flex flex-wrap items-center gap-3">
-        <Button onClick={onConfirm} disabled={pending || !quote.sufficientFunds}>
+        <Button onClick={onConfirm} disabled={pending || !authorized || !quote.sufficientFunds}>
           {pending
             ? t.send.submitting
             : quote.scheduledAt
@@ -950,7 +1047,7 @@ function RecipientSummary({
   overCeiling,
   ceiling,
 }: {
-  recipients: { unique: string[]; invalid: number; duplicate: number; raw: number };
+  recipients: { unique: number; invalid: number; duplicate: number; raw: number };
   overCeiling: number;
   ceiling: number;
 }) {
@@ -960,7 +1057,7 @@ function RecipientSummary({
       <p className="text-[13px] font-bold text-ink">{t.send.previewTitle}</p>
       <dl className="mt-2 grid grid-cols-2 gap-x-6 gap-y-1.5 sm:grid-cols-4">
         <Count label={t.send.countRowsEntered} value={recipients.raw} />
-        <Count label={t.send.countUniqueValid} value={recipients.unique.length} />
+        <Count label={t.send.countUniqueValid} value={recipients.unique} />
         <Count label={t.send.countDuplicates} value={recipients.duplicate} />
         <Count label={t.send.countInvalid} value={recipients.invalid} />
       </dl>

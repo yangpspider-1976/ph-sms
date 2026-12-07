@@ -138,14 +138,14 @@ export async function exportCampaignReport(
 
   const rows = items.map((item, index) => [
     index + 1,
-    input.scope === "FULL" ? decrypt(item.numberEncrypted) : item.numberMasked,
+    input.scope === "FULL" && item.numberEncrypted ? decrypt(item.numberEncrypted) : item.numberMasked,
     label(t.status.submission, item.submissionStatus),
     // Delivery is only meaningful once the provider accepted the message.
     item.submissionStatus === "ACCEPTED" ? label(t.status.delivery, item.deliveryStatus) : "",
     item.segments,
     formatCentavos(item.costCentavos),
     item.charged ? t.exportFiles.yes : t.exportFiles.no,
-    item.errorCode ?? "",
+    item.errorCategory ?? (item.deliveryStatus === "UNDELIVERED" || item.deliveryStatus === "EXPIRED" ? label(t.status.delivery, item.deliveryStatus) : ""),
     item.excludedReason ? label(t.exportFiles.rejectionReasons, item.excludedReason) : "",
     item.acceptedAt ? formatDateTime(item.acceptedAt, locale) : "",
     item.deliveredAt ? formatDateTime(item.deliveredAt, locale) : "",

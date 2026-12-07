@@ -8,7 +8,7 @@ import type { Dictionary } from "./en";
  */
 export const ko: Dictionary = {
   personalization: {
-    hint: "저장된 연락처의 {{first_name}}, {{last_name}}, {{custom_1}}부터 {{custom_5}}까지 사용할 수 있습니다. 먼저 연락처를 가져오고 검토 전에 누락된 값을 수정하세요.",
+    hint: "업로드한 CSV 또는 저장된 연락처의 {{first_name}}, {{last_name}}, {{custom_1}}부터 {{custom_5}}까지 사용할 수 있습니다. 검토 전에 누락된 값을 입력하세요.",
     costHint: "이름과 사용자 지정 필드를 채운 후 메시지별로 요금을 계산합니다. 검토 단계에서 정확한 합계와 메시지 예시를 확인하세요.",
     samples: "개인화 메시지 예시",
     maxSegments: (n: number) => `수신자당 최대 ${n}개 세그먼트 · 인코딩은 다를 수 있음`,
@@ -51,12 +51,14 @@ export const ko: Dictionary = {
     rulesTitle: "알림 규칙", rule: "점검 항목", threshold: "발동 조건", response: "운영자 조치", severity: "심각도",
     open: "관련 페이지 열기", triggered: (value: string) => `관측값: ${value}`,
     names: {
+      delivery_failure_rate: "전송 실패율",
       database: "데이터베이스 사용 불가", dispatch_worker: "발송 작업 지연", unresolved_submissions: "미확정 제출",
       quarantined_delivery_events: "격리된 전달 이벤트", paused_campaigns: "검토 대기 캠페인",
       frozen_accounts: "발송 동결", rejected_payment_events_24h: "거부된 결제 이벤트",
       failed_jobs: "발송 재시도 소진", key_rotation: "키 교체 미완료", live_readiness_gaps: "실제 운영 설정 미완료",
     },
     thresholds: {
+      delivery_failure_rate: "24시간 내 최종 결과 중 실패 비율이 설정값에 도달함",
       database: "데이터베이스 연결 확인 실패", dispatch_worker: "작업 예정 시각 또는 임대 만료 시각이 120초 이상 지남",
       unresolved_submissions: "미확정 제출이 하나 이상 있음", quarantined_delivery_events: "격리된 수신 확인이 하나 이상 있음",
       paused_campaigns: "검토로 일시 중지된 캠페인이 하나 이상 있음", frozen_accounts: "동결된 지갑이 하나 이상 있음",
@@ -64,6 +66,7 @@ export const ko: Dictionary = {
       key_rotation: "이전 키가 아직 설정되어 있음", live_readiness_gaps: "실제 운영 모드에서 준비 미충족 항목이 하나 이상 있음",
     },
     responses: {
+      delivery_failure_rate: "영향을 받은 캠페인과 공급자 전송 결과를 확인하세요.",
       database: "데이터베이스 가용성과 앱 연결을 확인하세요. 접근을 복구할 수 없다면 즉시 담당자에게 알리세요.",
       dispatch_worker: "워커 또는 예약 발송 실행과 만료된 임대를 확인하세요. 재시도 전에 진행 중인 제출을 대사하세요.",
       unresolved_submissions: "공급자 상태를 조회하고 대사하세요. 결과가 불확실한 제출을 무작정 재발송하지 마세요.",
@@ -106,6 +109,13 @@ export const ko: Dictionary = {
     },
   },
   adminPricing: {
+    catalog: "크레딧 상품",
+    price: "가격",
+    instructions: "센타보 단위로 상품 코드, 이름, 결제 금액과 충전 금액을 편집하세요. 빈 목록을 저장하면 충전이 중단됩니다.",
+    invalid: "JSON, 중복되지 않는 상품 코드 및 양의 정수 금액을 확인하세요.",
+    changed: "상품 목록이 변경되었습니다",
+    review: "현재 상품을 확인한 후 다시 시도하세요.",
+    saved: "크레딧 상품이 저장되었습니다.",
     title: "요금",
     description: "이 환경의 세그먼트 단가와 견적 유효 시간을 관리하세요.",
     demoTitle: "데모 요금",
@@ -125,6 +135,8 @@ export const ko: Dictionary = {
   },
 
   common: {
+    unexpectedError: "페이지를 불러올 수 없습니다.",
+    retryPage: "다시 시도",
     scrollableTable: "스크롤 가능한 표",
     save: "저장",
     saving: "저장 중…",
@@ -244,6 +256,12 @@ export const ko: Dictionary = {
   },
 
   auth: {
+    recovery: {
+      heading: "비밀번호 재설정", request: "재설정 링크 보내기", save: "새 비밀번호 저장",
+      password: "새 비밀번호", sent: "활성 계정에 등록된 이메일이면 곧 재설정 링크가 도착합니다.",
+      invalid: "재설정 링크가 올바르지 않거나 만료되었습니다. 새 링크를 요청하세요.",
+      emailBody: "30분 안에 링크를 열어 새 비밀번호를 설정하세요. 요청하지 않으셨다면 이 메일을 무시하셔도 됩니다.",
+    },
     login: {
       metaTitle: "로그인",
       heading: "로그인",
@@ -666,6 +684,8 @@ export const ko: Dictionary = {
     rowMaxCost: "승인된 최대 비용",
     rowAvailableCredit: "사용 가능 크레딧",
     rowWhen: "발송 시점",
+    saveDraft: "초안 저장",
+    drafts: "내 초안",
     immediately: "즉시",
     scheduledFor: (when: string) => `${when} (아시아/마닐라)`,
     excludedBeforePricing: (invalid: number, duplicate: number, suppressed: number) =>
@@ -1083,6 +1103,11 @@ export const ko: Dictionary = {
     categoryDelivery: "발송 및 전달",
     categoryBilling: "결제 및 크레딧",
     categoryAccount: "계정 및 인증",
+    categoryAbuse: "남용 신고",
+    complaints: "남용 신고 목록",
+    noComplaints: "이 목록에 신고가 없습니다.",
+    open: "접수", reviewing: "검토 중", resolved: "처리 완료",
+    claim: "검토 맡기", resolve: "처리 완료",
     categorySenderId: "발신자 ID",
     categoryOther: "기타",
     relatedRef: "캠페인 또는 참조번호",
@@ -1327,6 +1352,7 @@ export const ko: Dictionary = {
     email: "이메일",
     phone: "연락처",
     volume: "회당 발송 건수",
+    monthlyForecast: "월 예상 발송 건수",
     frequency: "발송 주기",
     frequencyPlaceholder: "주 1회",
     preferredStart: "희망 시작일",
@@ -1681,6 +1707,7 @@ export const ko: Dictionary = {
         maxScheduleDays: "예약 가능한 최대 기간(일)",
         dailySegmentQuota: "조직별 일일 세그먼트 수",
         dailySpendCapCentavos: "일일 지출 한도(센타보)",
+        failureRatePercent: "전송 실패 경고 기준 (%)",
         maxCampaignsPerHour: "조직별 시간당 캠페인 수",
         unitPriceCentavos: "세그먼트당 요금(센타보)",
         quoteValiditySeconds: "견적 유효 시간(초)",
@@ -1852,6 +1879,12 @@ export const ko: Dictionary = {
     lifting: "해제하는 중…",
     adjustmentsBody:
       "관리자 조정으로 진행 중인 발송에 이미 예치된 금액보다 잔액을 낮출 수 없으며, 모든 조정에는 사유와 처리자 정보가 필요합니다. 이 기능은 도메인 계층에 있지만 의도적으로 원클릭 버튼으로 제공하지 않습니다.",
+    incidentNote: "캠페인 사건 기록",
+    addNote: "사건 기록 추가",
+    signedCredit: "금액 (센타보, 지급은 양수, 차감은 음수)",
+    confirmEntry: "크레딧 기록 확인",
+    dailyCredit: "일일 비용 한도 (센타보)",
+    monthlyCredit: "월간 비용 한도 (센타보)",
     dailyLimit: "일일 한도",
     monthlyLimit: "월간 한도",
     updateLimits: "한도 변경",
@@ -2332,7 +2365,12 @@ export const ko: Dictionary = {
     organizationCannotSend: "이 조직은 활성 상태가 아니어서 발송할 수 없습니다.",
     senderNoLongerApproved: "이 발신자 ID는 더 이상 승인된 상태가 아닙니다. 발송 내용을 다시 검토하세요.",
     allOptedOut: "견적을 받은 뒤 모든 수신자가 수신 거부하여, 발송할 메시지가 없습니다.",
-    creditShort: "사용 가능한 크레딧이 이번 발송 비용보다 적습니다. 충전한 뒤 다시 검토하세요.",
+    draftChanged: "다른 탭에서 수정했거나 이미 발송한 초안입니다. 캠페인 목록에서 다시 열어 주세요.",
+  adjustmentRefused: "사용 가능한 잔액을 확인하세요. 발송에 예약된 크레딧은 차감할 수 없습니다.",
+  platformReviewRequired: "플랫폼 관리자의 검토가 필요한 캠페인입니다.",
+  dailySpendExceeded: "일일 발송 비용 한도를 초과합니다. 발송 비용을 줄이거나 지원팀에 문의하세요.",
+  monthlySpendExceeded: "월간 발송 비용 한도를 초과합니다. 발송 비용을 줄이거나 지원팀에 문의하세요.",
+  creditShort: "사용 가능한 크레딧이 이번 발송 비용보다 적습니다. 충전한 뒤 다시 검토하세요.",
     sendingFrozen: "이 계정은 발송이 동결되었습니다. 고객 지원에 문의하세요.",
     alreadySubmitted: "이 요청은 이미 제출되었습니다.",
 

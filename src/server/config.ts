@@ -29,6 +29,7 @@ export const configSchema = z.object({
   /** Independently configurable guards against long-message / repeat-send bypass */
   dailySegmentQuota: z.number().int().positive(),
   dailySpendCapCentavos: z.number().int().positive(),
+  failureRatePercent: z.number().int().min(1).max(100),
   maxCampaignsPerHour: z.number().int().positive(),
 
   /** Pricing — illustrative only until approved live pricing exists */
@@ -74,6 +75,7 @@ export const MOCK_DEFAULTS: AppConfig = {
 
   dailySegmentQuota: 2_000,
   dailySpendCapCentavos: 200_000, // PHP 2,000.00
+  failureRatePercent: 10, // mock threshold for completed delivery outcomes in the last 24 hours
   maxCampaignsPerHour: 20,
 
   unitPriceCentavos: 100, // PHP 1.00 per segment — illustrative only

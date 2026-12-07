@@ -4,7 +4,7 @@ import { verifyEmailAction } from "@/server/actions/auth";
 import { Card, Notice, ButtonLink } from "@/components/ui";
 import { db } from "@/server/db";
 import { mailSink } from "@/server/db/schema";
-import { desc } from "drizzle-orm";
+import { desc, isNull, notLike, or } from "drizzle-orm";
 import { demoFeaturesEnabled } from "@/server/env";
 import { getDictionary } from "@/i18n/server";
 import type { Dictionary } from "@/i18n/dictionaries";
@@ -69,7 +69,12 @@ function linkLabel(link: string, t: Dictionary): string {
 /** Local mail sink: in mock mode no email is actually delivered anywhere. */
 async function MailSinkPanel() {
   const t = await getDictionary();
-  const recent = await db.select().from(mailSink).orderBy(desc(mailSink.createdAt)).limit(3);
+  // Everything but password-reset links: this box is public, and a reset link
+  // here would let anyone take over a shared demo account. Inquiry updates and
+  // support confirmations carry no link and stay visible (testing guide Test 11).
+  const recent = await db.select().from(mailSink)
+    .where(or(isNull(mailSink.link), notLike(mailSink.link, "/reset-password%")))
+    .orderBy(desc(mailSink.createdAt)).limit(3);
   if (recent.length === 0) return null;
 
   return (

@@ -13,7 +13,7 @@ import { enServerText } from "./en-server-text";
  */
 export const en = {
   personalization: {
-    hint: "Use {{first_name}}, {{last_name}}, or {{custom_1}} through {{custom_5}} from saved contacts. Import contacts first; missing values must be corrected before review.",
+    hint: "Use {{first_name}}, {{last_name}}, or {{custom_1}} through {{custom_5}} from the uploaded CSV or saved contacts. Fill in missing values before review.",
     costHint: "Personalized messages are priced individually after names and custom fields are filled in. Review shows the exact total and sample messages.",
     samples: "Personalized message samples",
     maxSegments: (n: number) => `Up to ${n} segments per recipient; encoding may vary`,
@@ -59,12 +59,14 @@ export const en = {
     rulesTitle: "Alert rules", rule: "Signal", threshold: "Trigger", response: "Operator response", severity: "Severity",
     open: "Open relevant page", triggered: (value: string) => `Observed: ${value}`,
     names: {
+      delivery_failure_rate: "Delivery failure rate",
       database: "Database unavailable", dispatch_worker: "Dispatch stalled", unresolved_submissions: "Unresolved submissions",
       quarantined_delivery_events: "Quarantined delivery events", paused_campaigns: "Campaigns awaiting review",
       frozen_accounts: "Sending frozen", rejected_payment_events_24h: "Rejected payment events",
       failed_jobs: "Dispatch retries exhausted", key_rotation: "Key rotation unfinished", live_readiness_gaps: "Live configuration incomplete",
     },
     thresholds: {
+      delivery_failure_rate: "Failed share of final outcomes meets the configured percentage over 24 hours",
       database: "Database ping fails", dispatch_worker: "At least one job overdue or lease expired by more than 120 seconds",
       unresolved_submissions: "At least one UNKNOWN submission", quarantined_delivery_events: "At least one quarantined receipt",
       paused_campaigns: "At least one campaign paused for review", frozen_accounts: "At least one frozen wallet",
@@ -72,6 +74,7 @@ export const en = {
       key_rotation: "A previous key remains configured", live_readiness_gaps: "LIVE mode has at least one readiness gap",
     },
     responses: {
+      delivery_failure_rate: "Check affected campaigns and partner delivery reports.",
       database: "Check database availability and the app connection. Escalate immediately if access cannot be restored.",
       dispatch_worker: "Check worker or scheduled dispatch execution and expired leases. Reconcile in-flight submissions before retrying.",
       unresolved_submissions: "Query provider status and reconcile. Never resend an uncertain submission blindly.",
@@ -114,6 +117,13 @@ export const en = {
     },
   },
   adminPricing: {
+    catalog: "Credit packages",
+    price: "Price",
+    instructions: "Edit the package codes, labels, purchase prices and credit amounts in centavos. Use an empty list to close top-ups.",
+    invalid: "Check the JSON, unique package codes and positive whole-centavo amounts.",
+    changed: "Package list changed",
+    review: "Review the current packages and try again.",
+    saved: "Credit packages saved.",
     title: "Pricing",
     description: "Manage the segment rate and quote validity for this environment.",
     demoTitle: "Demo pricing",
@@ -133,6 +143,8 @@ export const en = {
   },
 
   common: {
+    unexpectedError: "We couldn’t load this page.",
+    retryPage: "Try again",
     scrollableTable: "Scrollable table",
     save: "Save",
     saving: "Saving…",
@@ -251,6 +263,12 @@ export const en = {
   },
 
   auth: {
+    recovery: {
+      heading: "Reset your password", request: "Email me a reset link", save: "Save new password",
+      password: "New password", sent: "If this email belongs to an active account, a reset link will arrive shortly.",
+      invalid: "This reset link is invalid or has expired. Request a new link.",
+      emailBody: "Use this link within 30 minutes to choose a new password. If you did not request it, you can ignore this email.",
+    },
     login: {
       metaTitle: "Log in",
       heading: "Log in",
@@ -680,6 +698,8 @@ export const en = {
     rowMaxCost: "Maximum authorized cost",
     rowAvailableCredit: "Available credit",
     rowWhen: "When",
+    saveDraft: "Save draft",
+    drafts: "My drafts",
     immediately: "Immediately",
     scheduledFor: (when: string) => `${when} (Asia/Manila)`,
     excludedBeforePricing: (invalid: number, duplicate: number, suppressed: number) =>
@@ -1107,6 +1127,11 @@ export const en = {
     categoryDelivery: "Delivery",
     categoryBilling: "Billing and credit",
     categoryAccount: "Account and verification",
+    categoryAbuse: "Abuse complaint",
+    complaints: "Abuse complaints",
+    noComplaints: "No complaints in this queue.",
+    open: "Open", reviewing: "Under review", resolved: "Resolved",
+    claim: "Take this case", resolve: "Resolve case",
     categorySenderId: "Sender identity",
     categoryOther: "Something else",
     relatedRef: "Campaign or reference",
@@ -1360,6 +1385,7 @@ export const en = {
     email: "Email",
     phone: "Phone",
     volume: "Messages per send",
+    monthlyForecast: "Expected messages per month",
     frequency: "How often",
     frequencyPlaceholder: "Weekly",
     preferredStart: "Preferred start",
@@ -1730,6 +1756,7 @@ export const en = {
         maxScheduleDays: "Furthest a send may be scheduled (days)",
         dailySegmentQuota: "Daily segments per organization",
         dailySpendCapCentavos: "Daily spend cap (centavos)",
+        failureRatePercent: "Delivery failure alert threshold (%)",
         maxCampaignsPerHour: "Campaigns per hour per organization",
         unitPriceCentavos: "Price per segment (centavos)",
         quoteValiditySeconds: "How long a quote stays valid (seconds)",
@@ -1905,6 +1932,12 @@ export const en = {
     lifting: "Lifting…",
     adjustmentsBody:
       "An admin adjustment cannot take a balance below funds already held for a live send, and every adjustment needs a reason and an operator identity. The action exists in the domain layer but is deliberately not exposed as a one-click control.",
+    incidentNote: "Campaign incident note",
+    addNote: "Add incident note",
+    signedCredit: "Amount in centavos (positive to add, negative to deduct)",
+    confirmEntry: "Confirm credit entry",
+    dailyCredit: "Daily spend limit (centavos)",
+    monthlyCredit: "Monthly spend limit (centavos)",
     dailyLimit: "Daily limit",
     monthlyLimit: "Monthly limit",
     updateLimits: "Update limits",
