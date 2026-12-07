@@ -495,7 +495,7 @@ export function SendWizard({
                     {t.send.messageLabel}
                   </label>
                   <span className="mb-1.5 text-[12.5px] text-muted">
-                    {info.visibleCharacters}/{info.segments > 1 ? info.concatenatedLimit : info.singleLimit}
+                    {info.units}/{info.segments > 1 ? info.concatenatedLimit : info.singleLimit}
                   </span>
                 </div>
                 <Textarea
@@ -651,7 +651,7 @@ export function SendWizard({
             {t.send.previewSubheading}
           </p>
           <div className="mt-4 flex justify-center">
-            <PhoneFrame sender={sender?.value ?? "SENDER"} body={body} counter={`${info.visibleCharacters}/${info.singleLimit}`} />
+            <PhoneFrame sender={sender?.value ?? "SENDER"} body={body} counter={`${info.units}/${info.singleLimit}`} />
           </div>
         </Card>
 

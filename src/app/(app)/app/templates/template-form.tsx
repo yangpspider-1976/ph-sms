@@ -45,7 +45,7 @@ export function TemplateForm() {
             </label>
             <span className="mb-1.5 text-[12.5px] text-muted">
               {t.templates.counter(
-                info.visibleCharacters,
+                info.units,
                 info.segments,
                 info.encoding === "GSM7" ? "GSM-7" : t.common.unicode,
               )}
