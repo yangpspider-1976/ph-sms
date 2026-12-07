@@ -1,42 +1,48 @@
 # Roles and permissions
 
-Four roles. Three belong to an organization; Platform Admin is a property of the
-user account and lives on a separate console.
+Six roles, as the work request lists them. Five belong to an organization;
+Platform Admin is a property of the user account and lives on a separate console.
 
 Defined in [`src/server/auth/rbac.ts`](../src/server/auth/rbac.ts) and enforced
 in [`src/server/auth/context.ts`](../src/server/auth/context.ts).
 
 ## Matrix
 
-| Permission | Owner | Sender | Viewer |
-|---|:--:|:--:|:--:|
-| `campaign.view` | ● | ● | ● |
-| `campaign.create` | ● | ● | |
-| `campaign.send` | ● | ● | |
-| `campaign.test` | ● | ● | |
-| `campaign.cancel` | ● | ● | |
-| `contacts.view` | ● | ● | ● |
-| `contacts.manage` | ● | | |
-| `suppression.view` | ● | ● | ● |
-| `suppression.manage` | ● | | |
-| `templates.view` | ● | ● | ● |
-| `templates.manage` | ● | ● | |
-| `sender.view` | ● | ● | ● |
-| `sender.apply` | ● | | |
-| `billing.view` | ● | ● | ● |
-| `billing.manage` | ● | | |
-| `team.view` | ● | | |
-| `team.manage` | ● | | |
-| `reports.view` | ● | ● | ● |
-| `reports.export.masked` | ● | ● | ● |
-| `reports.export.full` | ● | | |
-| `settings.manage` | ● | | |
+| Permission | Owner | Organization Admin | Sender | Approver | Viewer |
+|---|:--:|:--:|:--:|:--:|:--:|
+| `campaign.view` | ● | ● | ● | ● | ● |
+| `campaign.create` | ● | ● | ● | | |
+| `campaign.send` | ● | ● | ● | | |
+| `campaign.test` | ● | ● | ● | | |
+| `campaign.cancel` | ● | ● | ● | ● | |
+| `campaign.approve` | ● | | | ● | |
+| `contacts.view` | ● | ● | ● | ● | ● |
+| `contacts.manage` | ● | ● | | | |
+| `suppression.view` | ● | ● | ● | ● | ● |
+| `suppression.manage` | ● | ● | | | |
+| `templates.view` | ● | ● | ● | ● | ● |
+| `templates.manage` | ● | ● | ● | | |
+| `sender.view` | ● | ● | ● | ● | ● |
+| `sender.apply` | ● | ● | | | |
+| `billing.view` | ● | ● | ● | ● | ● |
+| `billing.manage` | ● | | | | |
+| `team.view` | ● | ● | | | |
+| `team.manage` | ● | | | | |
+| `reports.view` | ● | ● | ● | ● | ● |
+| `reports.export.masked` | ● | ● | ● | ● | ● |
+| `reports.export.full` | ● | | | | |
+| `settings.manage` | ● | ● | | | |
 
 ## What each role is for
 
 **Organization Owner** — the account holder. Billing, team, contacts, opt-outs,
-sender applications, sending and reports. The only role that can export
-unmasked phone numbers, and the only one that can spend money.
+sender applications, sending, approvals and reports. The only role that can
+export unmasked phone numbers, manage the team and spend money.
+
+**Organization Admin** — everything operational, nothing financial: contacts,
+the opt-out list, templates, sender applications, campaign settings and sending.
+An operations manager gets what they need without being able to spend money,
+change roles or unmask phone numbers.
 
 **Sender** — someone who sends campaigns day to day. They can compose, send,
 schedule and cancel within the organization's limits, and manage templates. They
@@ -44,14 +50,19 @@ cannot change billing, roles, the opt-out list, pricing or verification, and
 cannot reveal full numbers. The split exists so a business can let staff send
 without handing over the company card or the opt-out list.
 
+**Approver** — reviews campaigns the content checks held, and releases or stops
+them. Deliberately cannot create or send: separating "writes the message" from
+"releases the message" is the point of an approval step. Owners can approve too
+(`APPROVING_ROLES`).
+
 **Viewer** — read-only, masked. Useful for a manager or an auditor. Can take a
 masked export; cannot send, spend, or unmask.
 
 **Platform Admin** — operates the platform, not a tenant. Verification
-decisions, sender approvals, limits, the inquiry pipeline, platform-wide
-suppression and the audit log. It is *not* an organization role: a platform
-admin has no implicit access to a tenant's send screens, and there is no
-"impersonate this customer" control.
+decisions, sender approvals, limits, pricing, email wording, the inquiry
+pipeline, platform-wide suppression and the audit log. It is *not* an
+organization role: a platform admin has no implicit access to a tenant's send
+screens, and there is no "impersonate this customer" control.
 
 ## How it is enforced
 
@@ -85,13 +96,12 @@ membership, not access.
 
 ## Team invitations
 
-The rules are written and the schema supports them — invitations expire, are
+Owners invite from Settings → Team. Invitations expire after 7 days, are
 single-use, bind both the email and the role, cannot escalate privilege, and
-cannot remove the last Owner. **The screen is not built.** Memberships are
-currently created by the seed or by signup.
+cannot remove the last Owner.
 
 ## Not covered by tests
 
 The permission matrix is exercised through the export route (Viewer 403 on full,
-200 on masked; Owner 200 on full) and through cross-tenant isolation tests. There
-is no test that walks every cell of the table above.
+200 on masked; Owner 200 on full), the approval tests and cross-tenant isolation
+tests. There is no test that walks every cell of the table above.

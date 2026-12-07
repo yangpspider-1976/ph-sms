@@ -11,12 +11,13 @@ Business SMS to Philippine mobile numbers, for verified businesses.
 | [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) | **Start here** — a guided tour of the running app |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the pieces fit together |
 | [docs/STATE-MODEL.md](docs/STATE-MODEL.md) | The three lifecycles and why they stay separate |
-| [docs/RBAC.md](docs/RBAC.md) | Roles and the permission matrix |
+| [docs/RBAC.md](docs/RBAC.md) | The six roles and the permission matrix |
 | [docs/ADAPTER-CONTRACT.md](docs/ADAPTER-CONTRACT.md) | What the SMS partner and payment provider must supply |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Daily checks, reconciliation, incidents, restore |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deploying to Vercel, and what the Hobby plan costs |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | What is tested, and what is not |
 | [docs/LIVE-READINESS.md](docs/LIVE-READINESS.md) | What must be true before going live |
+| [docs/RELEASE-CHECKLIST.md](docs/RELEASE-CHECKLIST.md) | Staging acceptance, pilot readiness, version tag, migration plan and rollback rehearsal |
 | [docs/STAGING-DEPLOYMENT.md](docs/STAGING-DEPLOYMENT.md) | Isolated staging setup, validation and rollback procedure |
 | [docs/MONITORING.md](docs/MONITORING.md) | Admin dashboard, alert rules and later external routing |
 | [docs/SECURITY-PRIVACY-CHECKLIST.md](docs/SECURITY-PRIVACY-CHECKLIST.md) | Review checklist and dependency inventory |
