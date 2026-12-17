@@ -14,3 +14,7 @@ playwright-report/
 test-results/
 .DS_Store
 e2e-run.log
+# SMPP relay: its working database and its real settings file
+relay/data/
+data/relay.sqlite*
+relay/relay.env

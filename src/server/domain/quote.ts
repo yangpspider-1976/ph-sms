@@ -11,6 +11,8 @@ import { checkContent, type ContentCheckResult, type ContentPolicy } from "./con
 import { getEffectiveContentPolicy, promotionalSelfServiceEnabled } from "./app-config";
 import { enServerText } from "@/i18n/locales/en-server-text";
 import { personalizeMessage, personalizationFields } from "./personalization";
+import { compositionRules, getSmsProvider } from "@/server/providers/sms";
+import { formatHour, withinWindow } from "./sending-hours";
 
 /**
  * Immutable priced offer.
@@ -159,8 +161,7 @@ export async function priceCampaign(request: QuoteRequest) {
 
   const bodyCheck = validateMessageBody(request.body, {
     maxSegments: config.maxSegmentsPerMessage,
-    supportsNonBmp: true,
-    supportsUnicode: true,
+    ...compositionRules(),
     allowVariables: true,
   });
   if (!bodyCheck.ok) throw new QuoteError(bodyCheck.message, "MESSAGE_INVALID");
@@ -174,6 +175,18 @@ export async function priceCampaign(request: QuoteRequest) {
     if (at > now + config.maxScheduleDays * 86_400_000) {
       throw new QuoteError(
         enServerText.scheduleTooFar(String(config.maxScheduleDays)),
+        "SCHEDULE_INVALID",
+      );
+    }
+  }
+
+  // The provider only carries marketing inside its sending window. Refused
+  // here, with the hours, rather than held back silently at dispatch.
+  if (request.purpose === "PROMOTIONAL" && getSmsProvider().capabilities.limitsPromotionalHours) {
+    const window = { startHour: config.promotionalSendStartHour, endHour: config.promotionalSendEndHour };
+    if (!withinWindow(request.scheduledAt ?? new Date(), window)) {
+      throw new QuoteError(
+        enServerText.promotionalHours(formatHour(window.startHour), formatHour(window.endHour)),
         "SCHEDULE_INVALID",
       );
     }
@@ -273,8 +286,7 @@ export async function priceCampaign(request: QuoteRequest) {
     }
     const check = validateMessageBody(body, {
       maxSegments: config.maxSegmentsPerMessage,
-      supportsNonBmp: true,
-      supportsUnicode: true,
+      ...compositionRules(),
     });
     if (!check.ok) throw new QuoteError(check.message, "MESSAGE_INVALID");
     const info = analyzeMessage(body);

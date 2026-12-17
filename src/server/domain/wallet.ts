@@ -322,6 +322,8 @@ export async function postPurchase(
     actorUserId?: string | null;
     reason?: string;
     type?: "PURCHASE" | "ADJUSTMENT" | "REFUND" | "PROMOTION";
+    /** A refund for a campaign's message, so the campaign's summary shows it. */
+    campaignId?: string | null;
   },
 ): Promise<void> {
   if (input.amountCentavos <= 0) throw new WalletError("Non-positive credit.", "INVALID_AMOUNT");
@@ -352,6 +354,7 @@ export async function postPurchase(
     heldAfter: wallet.heldCentavos,
     operationRef: input.operationRef,
     paymentId: input.paymentId ?? null,
+    campaignId: input.campaignId ?? null,
     actorUserId: input.actorUserId ?? null,
     reason: input.reason ?? null,
   });

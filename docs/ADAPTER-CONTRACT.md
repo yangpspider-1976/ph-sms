@@ -12,8 +12,13 @@ nothing — or worse, send something malformed to a live gateway.
 
 ## SMS provider
 
-Implement `SmsProvider` in `src/server/providers/sms.ts`. Nothing outside that
-file needs to change.
+Implement `SmsProvider` in its own file under `src/server/providers/` and
+select it in `getSmsProvider()` in `sms.ts`. Nothing else needs to change.
+
+The first real adapter is
+[`BliplySmsProvider`](../src/server/providers/bliply.ts), which reaches
+Bliply's SMPP service through the relay in `relay/`. See
+[SMPP-RELAY.md](SMPP-RELAY.md).
 
 ### `capabilities: ProviderCapabilities`
 
@@ -21,6 +26,8 @@ file needs to change.
 |---|---|
 | `supportsUnicode` | Whether non-GSM characters can be sent at all |
 | `supportsNonBmp` | Strict UCS-2 cannot carry emoji outside the BMP; the composer must reject them up front rather than at send time |
+| `supportsEmoji` | If false, any emoji (including those inside the BMP) is refused in the composer, templates and quotes |
+| `limitsPromotionalHours` | If true, promotional sends are held to the sending hours in Admin → Settings: refused at quote time outside them, paused and resumed by dispatch |
 | `supportsQuery` | Whether an `UNKNOWN` submission can be resolved by lookup |
 | `supportsDeliveryWebhook` | If false, delivery is reported as `UNAVAILABLE` rather than guessed |
 | **`guaranteesIdempotency`** | **The most consequential flag.** Whether re-sending the same stable key is contractually guaranteed not to produce a second SMS |
@@ -75,6 +82,11 @@ what resolves `UNKNOWN` without re-sending. Omit it rather than fake it.
 
 Return `null` for anything that fails verification. Never throw on bad input —
 a malformed callback is an ordinary event, not an exception.
+
+Set `refusedByProvider: true` on an event where the provider itself refused a
+message it had accepted (Bliply's `REJECTD`). The customer is then refunded
+for it. Set `category` when the receipt says why, so a `BALANCE` refusal
+raises the `provider_balance` alert.
 
 The **raw body** is passed unparsed, because signatures are computed over the
 exact bytes. Do not re-serialize before verifying.

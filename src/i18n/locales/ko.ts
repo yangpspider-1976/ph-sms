@@ -55,7 +55,7 @@ export const ko: Dictionary = {
       database: "데이터베이스 사용 불가", dispatch_worker: "발송 작업 지연", unresolved_submissions: "미확정 제출",
       quarantined_delivery_events: "격리된 전달 이벤트", paused_campaigns: "검토 대기 캠페인",
       frozen_accounts: "발송 동결", rejected_payment_events_24h: "거부된 결제 이벤트",
-      failed_jobs: "발송 재시도 소진", key_rotation: "키 교체 미완료", live_readiness_gaps: "실제 운영 설정 미완료",
+      failed_jobs: "발송 재시도 소진", provider_balance: "SMS 공급업체 잔액 없음", key_rotation: "키 교체 미완료", live_readiness_gaps: "실제 운영 설정 미완료",
     },
     thresholds: {
       delivery_failure_rate: "24시간 내 최종 결과 중 실패 비율이 설정값에 도달함",
@@ -63,6 +63,7 @@ export const ko: Dictionary = {
       unresolved_submissions: "미확정 제출이 하나 이상 있음", quarantined_delivery_events: "격리된 수신 확인이 하나 이상 있음",
       paused_campaigns: "검토로 일시 중지된 캠페인이 하나 이상 있음", frozen_accounts: "동결된 지갑이 하나 이상 있음",
       rejected_payment_events_24h: "24시간 이내 거부된 결제 이벤트가 하나 이상 있음", failed_jobs: "실패한 작업이 하나 이상 있음",
+      provider_balance: "24시간 내 공급업체 잔액 부족으로 거부된 메시지가 하나 이상 있음",
       key_rotation: "이전 키가 아직 설정되어 있음", live_readiness_gaps: "실제 운영 모드에서 준비 미충족 항목이 하나 이상 있음",
     },
     responses: {
@@ -75,6 +76,7 @@ export const ko: Dictionary = {
       frozen_accounts: "발송 동결을 해제하기 전에 채무, 분쟁 및 지갑 대사를 검토하세요.",
       rejected_payment_events_24h: "가맹점, 통화, 금액 및 참조가 결제 공급자와 일치하는지 확인하세요.",
       failed_jobs: "마지막 오류와 공급자 상태를 확인한 후 안전한 재시도 여부를 결정하세요.",
+      provider_balance: "SMS 공급업체 계정을 충전하세요. 거부된 메시지는 고객에게 환불되었으니 다시 보내도록 안내하세요.",
       key_rotation: "키 교체 리허설을 완료하고 이전 키 데이터가 남지 않았는지 확인한 후 이전 키를 제거하세요.",
       live_readiness_gaps: "필수 입력과 승인이 모두 확인될 때까지 실제 발송을 비활성 상태로 유지하세요.",
     },
@@ -1718,6 +1720,9 @@ export const ko: Dictionary = {
         suppressionRetentionDays: "수신 거부 보관 기간(일)",
         maxDispatchAttempts: "포기 전 발송 시도 횟수",
         providerMessagesPerSecond: "공급업체 초당 발송 요청 수 (전체 조직 공유)",
+        promotionalSendStartHour: "광고성 발송 시작 시각 (필리핀 시간)",
+        promotionalSendEndHour: "광고성 발송 종료 시각 (필리핀 시간)",
+        deliveryReceiptCutoffHours: "수신 확인을 기다리는 시간",
       },
       beforeLiveDescription: "문서로 정리된 내용이며 애플리케이션이 검증하지는 않습니다.",
       editableTitle: "편집 가능한 한도",
@@ -2355,6 +2360,12 @@ export const ko: Dictionary = {
     noVariables:
       "개인화 변수는 아직 지원하지 않아 {{name}}이 글자 그대로 발송됩니다. 변수를 지우고 메시지를 모두 직접 작성하세요.",
     gsmOnly: "이 발신자는 기본 GSM 문자만 지원합니다.",
+    noEmoji: "SMS 공급업체가 이모지를 보낼 수 없습니다. 메시지에서 이모지를 지우세요.",
+    promotionalHours: (start: string, end: string) =>
+      `광고성 메시지는 필리핀 시간 ${start}부터 ${end} 사이에만 보낼 수 있습니다. 이 시간 안으로 예약하세요.`,
+    refusedAfterAcceptance: "환불: SMS 공급업체가 접수 후 이 메시지를 거부하여 발송되지 않았습니다.",
+    providerBalanceRefusals: (n: string) =>
+      `SMS 공급업체 잔액이 부족해 24시간 동안 메시지 ${n}건이 거부되었습니다. 공급업체 계정을 충전하세요.`,
     ucs2Strict:
       "이 통신사는 엄격한 UCS-2만 지원하므로 기본 다국어 평면(BMP) 밖의 이모지를 보낼 수 없습니다. 해당 이모지를 지우세요.",
     tooManySegments: (segments: string, limit: string) =>

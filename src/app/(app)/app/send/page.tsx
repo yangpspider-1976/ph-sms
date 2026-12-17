@@ -15,6 +15,7 @@ import { imports } from "@/server/db/schema";
 import { loadDraft } from "@/server/domain/drafts";
 import { isUuid } from "@/server/uuid";
 import { SendWizard } from "./send-wizard";
+import { compositionRules } from "@/server/providers/sms";
 import { getDictionary } from "@/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -103,6 +104,7 @@ export default async function SendPage({
           maxUploadBytes: config.maxUploadBytes,
           ceiling: config.selfServiceCeiling,
           maxSegments: config.maxSegmentsPerMessage,
+          composition: compositionRules(),
           maxScheduleDays: config.maxScheduleDays,
           unitPriceCentavos: config.unitPriceCentavos,
           dailyRemaining: usage.daily.remaining,

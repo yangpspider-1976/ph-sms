@@ -47,6 +47,9 @@ export const EDITABLE_KEYS = [
   "suppressionRetentionDays",
   "maxDispatchAttempts",
   "providerMessagesPerSecond",
+  "promotionalSendStartHour",
+  "promotionalSendEndHour",
+  "deliveryReceiptCutoffHours",
 ] as const satisfies ReadonlyArray<keyof AppConfig>;
 
 export type EditableKey = (typeof EDITABLE_KEYS)[number];
@@ -70,6 +73,9 @@ export const KEY_LABELS: Record<EditableKey, string> = {
   suppressionRetentionDays: "Opt-out retention (days)",
   maxDispatchAttempts: "Delivery attempts before giving up",
   providerMessagesPerSecond: "Provider submissions per second (shared across organizations)",
+  promotionalSendStartHour: "Promotional sending starts (hour, Philippine time)",
+  promotionalSendEndHour: "Promotional sending ends (hour, Philippine time)",
+  deliveryReceiptCutoffHours: "Hours to wait for a delivery receipt",
 };
 
 /** The separate key under which the content policy is stored. */

@@ -2,6 +2,8 @@ import "@/server/load-env";
 import { randomUUID } from "node:crypto";
 import { client } from "@/server/db";
 import { runNextJob } from "./dispatch";
+import { markMissingReceipts } from "./delivery";
+import { getEffectiveConfig } from "@/server/domain/app-config";
 
 /**
  * Durable worker.
@@ -16,13 +18,25 @@ import { runNextJob } from "./dispatch";
 
 const WORKER_ID = `${process.pid}-${randomUUID().slice(0, 8)}`;
 const IDLE_DELAY_MS = 1_000;
+/** How often the missing-receipt sweep runs. It is one indexed update. */
+const RECEIPT_SWEEP_MS = 10 * 60 * 1_000;
 
 let running = true;
 
 async function main(): Promise<void> {
   console.log(`[worker ${WORKER_ID}] started, polling for due jobs`);
 
+  let lastSweep = 0;
   while (running) {
+    if (Date.now() - lastSweep >= RECEIPT_SWEEP_MS) {
+      lastSweep = Date.now();
+      try {
+        const marked = await markMissingReceipts((await getEffectiveConfig()).deliveryReceiptCutoffHours);
+        if (marked > 0) console.log(`[worker ${WORKER_ID}] ${marked} message(s) marked as having no receipt`);
+      } catch (err) {
+        console.error(`[worker ${WORKER_ID}] receipt sweep error:`, err);
+      }
+    }
     let didWork = false;
     try {
       didWork = await runNextJob(WORKER_ID);

@@ -311,6 +311,12 @@ export const enServerText = {
   noVariables:
     "Personalization variables are not available yet, so {{name}} would be sent literally. Remove the variable and write the message out in full.",
   gsmOnly: "This sender only supports the basic GSM character set.",
+  noEmoji: "The SMS provider cannot send emoji. Remove them from the message.",
+  promotionalHours: (start: string, end: string) =>
+    `Promotional messages can only be sent between ${start} and ${end}, Philippine time. Schedule it inside those hours.`,
+  refusedAfterAcceptance: "Refunded: the SMS provider refused this message after accepting it, so it was never sent.",
+  providerBalanceRefusals: (n: string) =>
+    `${n} message(s) refused in 24 hours because the SMS provider balance ran out. Top up the provider account.`,
   ucs2Strict:
     "This provider supports strict UCS-2 only, which cannot carry emoji outside the basic multilingual plane. Remove them.",
   tooManySegments: (segments: string, limit: string) =>

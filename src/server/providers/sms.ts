@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { env } from "@/server/env";
+import { BliplySmsProvider } from "./bliply";
 
 /**
  * SMS provider boundary.
@@ -42,6 +43,16 @@ export type ProviderCapabilities = {
   supportsUnicode: boolean;
   /** Strict UCS-2 providers cannot carry emoji outside the BMP. */
   supportsNonBmp: boolean;
+  /**
+   * Whether emoji arrive intact at all. Some gateways refuse them even when
+   * they accept other Unicode, so this is separate from the two flags above.
+   */
+  supportsEmoji: boolean;
+  /**
+   * Whether promotional messages may only go out inside the admin-set sending
+   * window (`promotionalSendStartHour`–`promotionalSendEndHour`, Manila time).
+   */
+  limitsPromotionalHours: boolean;
   /** Whether a submission can be looked up again by our stable key. */
   supportsQuery: boolean;
   supportsDeliveryWebhook: boolean;
@@ -63,6 +74,15 @@ export type DeliveryEvent = {
   reference: string;
   status: "DELIVERED" | "UNDELIVERED" | "EXPIRED" | "PENDING" | "ACCEPTED";
   code?: string;
+  /**
+   * Set when the provider refused the message after accepting it, so it never
+   * reached a network (a blocked number or word, or our provider balance ran
+   * out). The customer's charge for it is refunded. Plain non-delivery is not a
+   * refusal: the message was sent and the network could not hand it over.
+   */
+  refusedByProvider?: boolean;
+  /** Why, when the provider says. BALANCE raises the provider-balance alert. */
+  category?: ErrorCategory;
   occurredAt: Date;
 };
 
@@ -110,6 +130,8 @@ export class MockSmsProvider implements SmsProvider {
     name: "mock",
     supportsUnicode: true,
     supportsNonBmp: true,
+    supportsEmoji: true,
+    limitsPromotionalHours: false,
     supportsQuery: true,
     supportsDeliveryWebhook: true,
     // The mock guarantees it, so UNKNOWN can be resolved by query in demos.
@@ -260,6 +282,8 @@ export class PartnerSmsProvider implements SmsProvider {
     name: "partner",
     supportsUnicode: true,
     supportsNonBmp: false,
+    supportsEmoji: true,
+    limitsPromotionalHours: false,
     supportsQuery: false,
     supportsDeliveryWebhook: false,
     // Unknown until the contract says so. Assuming true here would risk
@@ -282,11 +306,24 @@ export class PartnerSmsProvider implements SmsProvider {
   }
 }
 
+/** What the composer must refuse for this provider, in the shape `validateMessageBody` takes. */
+export type CompositionRules = Pick<ProviderCapabilities, "supportsNonBmp" | "supportsUnicode" | "supportsEmoji">;
+
+export function compositionRules(provider: SmsProvider = getSmsProvider()): CompositionRules {
+  const { supportsNonBmp, supportsUnicode, supportsEmoji } = provider.capabilities;
+  return { supportsNonBmp, supportsUnicode, supportsEmoji };
+}
+
 let cached: SmsProvider | null = null;
 
 export function getSmsProvider(): SmsProvider {
   if (cached) return cached;
-  cached = env.APP_MODE === "MOCK" ? new MockSmsProvider() : new PartnerSmsProvider();
+  cached =
+    env.APP_MODE === "MOCK"
+      ? new MockSmsProvider()
+      : env.SMS_PROVIDER === "bliply"
+        ? new BliplySmsProvider()
+        : new PartnerSmsProvider();
   return cached;
 }
 

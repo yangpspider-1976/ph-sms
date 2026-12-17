@@ -54,6 +54,8 @@ type Limits = {
   maxUploadBytes: number;
   ceiling: number;
   maxSegments: number;
+  /** The provider's character rules, so the composer refuses what it cannot send. */
+  composition: { supportsNonBmp: boolean; supportsUnicode: boolean; supportsEmoji: boolean };
   maxScheduleDays: number;
   unitPriceCentavos: number;
   dailyRemaining: number;
@@ -188,8 +190,7 @@ export function SendWizard({
   const sender = senders.find((s) => s.id === senderId);
   const bodyCheck = validateMessageBody(body || " ", {
     maxSegments: limits.maxSegments,
-    supportsNonBmp: true,
-    supportsUnicode: true,
+    ...limits.composition,
     allowVariables: true,
   });
 

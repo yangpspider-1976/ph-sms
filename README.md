@@ -13,6 +13,7 @@ Business SMS to Philippine mobile numbers, for verified businesses.
 | [docs/STATE-MODEL.md](docs/STATE-MODEL.md) | The three lifecycles and why they stay separate |
 | [docs/RBAC.md](docs/RBAC.md) | The six roles and the permission matrix |
 | [docs/ADAPTER-CONTRACT.md](docs/ADAPTER-CONTRACT.md) | What the SMS partner and payment provider must supply |
+| [docs/SMPP-RELAY.md](docs/SMPP-RELAY.md) | The Bliply SMS relay: what it does, setting up its server, first tests |
 | [docs/RUNBOOK.md](docs/RUNBOOK.md) | Daily checks, reconciliation, incidents, restore |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Deploying to Vercel, and what the Hobby plan costs |
 | [docs/TEST-REPORT.md](docs/TEST-REPORT.md) | What is tested, and what is not |
@@ -234,6 +235,8 @@ Retention runs from `/api/cron/retention`. Production builds apply migrations fi
 
 ## Before going live
 
-See [docs/LIVE-READINESS.md](docs/LIVE-READINESS.md). The partner API, payment provider,
-approved pricing and approved legal wording are all still outstanding, and the adapters are
-written to fail loudly rather than guess at a payload shape.
+See [docs/LIVE-READINESS.md](docs/LIVE-READINESS.md). The payment provider, approved pricing
+and approved legal wording are still outstanding, and the adapters are written to fail loudly
+rather than guess at a payload shape. SMS can go through Bliply (`SMS_PROVIDER=bliply`) via the
+SMPP relay in `relay/`, which needs its own small server with a fixed IP address; see
+[docs/SMPP-RELAY.md](docs/SMPP-RELAY.md).

@@ -1,7 +1,9 @@
 # Test report
 
-Updated 2026-12-07 (Asia/Manila), based on actual local runs with fresh test
-databases. Every check below was run after the work-request gaps were closed
+Updated 2026-12-17 (Asia/Manila), based on actual local runs with fresh test
+databases. On 2026-12-17 every check below was run again after the Bliply
+adapter, the SMPP relay and the sending-rule changes were added (BLIPLY-01 in
+[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)). Before that, every check was run after the work-request gaps were closed
 (WR-01 to WR-05 and REV-07 in [FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)),
 with migrations 0007 to 0009 applied; the message-counter fix (UI-01) was also
 verified on its own. On 2026-11-23 they were run after packages with known security problems were updated, Next.js
@@ -12,7 +14,7 @@ runs followed the review fixes of 2026-11-19 (see
 
 | Check | Result |
 |---|---|
-| Unit/integration suite (`npm test`) | **467 passed**, 37 files |
+| Unit/integration suite (`npm test`) | **518 passed**, 40 files (the relay tests passed 5 runs in a row on their own) |
 | Browser suite (`npm run e2e`) | **85 passed**, 11 specs, Chromium, real PostgreSQL and mock worker |
 | Production build | **Passed**, executed by the Playwright web-server setup before the successful browser run |
 | TypeScript (`npm run typecheck`) | **Passed** |
@@ -28,6 +30,26 @@ or live provider was exercised. Browser tests build and serve the production
 Next.js app with MOCK adapters and run a separate dispatch worker.
 
 ## New behavior verified
+
+Added 2026-12-17, for Bliply:
+
+- The relay splits and encodes text exactly as the platform counts and prices
+  it, for GSM, extended GSM and Unicode. It reads Bliply's receipts and
+  combines a long message's parts into one result.
+- Against a scripted fake SMSC, it binds, sends, reconnects, backs off when
+  throttled, and never sends a repeated key twice. It answers `UNKNOWN` when an
+  answer is missing, keeps receipts on disk until the platform takes them, and
+  signs them.
+- End to end, the platform sends through the relay to the fake SMSC and
+  records delivery from the signed receipt. Forged or stale receipts are
+  refused.
+- Emoji are refused for a provider without emoji support. Promotional sends are
+  refused at quote time outside sending hours; a running campaign pauses at the
+  close of the window and resumes when it opens. A message Bliply refuses after
+  accepting it is refunded once. A balance refusal fails the `provider_balance`
+  check. Receipts missing after the cutoff are marked not available.
+
+Earlier:
 
 - Personalized fields are resolved per recipient; mixed GSM/Unicode lengths are
   priced exactly. Contact edits cannot change reviewed snapshots. Missing data,
@@ -76,7 +98,9 @@ updated to the new controls/wording. The final complete rerun passed all 85.
 
 - Gideon's guide acceptance or business-owner design approval.
 - Real phone/carrier delivery, partner throughput, provider charging, payment
-  settlement or SMTP delivery; those integrations remain deferred.
+  settlement or SMTP delivery; those integrations remain deferred. The relay
+  was tested only against a fake SMSC, not against Bliply. The first real
+  sends are listed in [SMPP-RELAY.md](SMPP-RELAY.md).
 - Independent penetration testing, an independent dependency review (only the
   automated `npm audit` scan of 2026-11-23 was run), legal/privacy
   approval, manual screen-reader use or physical-device testing.

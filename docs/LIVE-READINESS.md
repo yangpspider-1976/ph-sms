@@ -17,22 +17,37 @@ Items are marked by who owns them. Most are not engineering tasks.
 None of this can be guessed, and the adapter fails loudly rather than pretend.
 See [ADAPTER-CONTRACT.md](ADAPTER-CONTRACT.md) for the shape each item takes.
 
-- [ ] Sandbox and production base URLs, with credentials for both
-- [ ] Request and response schemas, with real sample payloads
-- [ ] Complete list of synchronous and asynchronous error codes, to map to our
+Bliply answered most of these in writing on 14 December 2026, and the Bliply
+adapter and SMPP relay are built on those answers. See
+[SMPP-RELAY.md](SMPP-RELAY.md). The ticked items below are answered; the rest
+are still open with Bliply.
+
+- [x] Sandbox and production base URLs, with credentials for both — one SMPP
+      account, reached through the relay from a whitelisted IP
+- [x] Request and response schemas, with real sample payloads — SMPP 3.4
+- [x] Complete list of synchronous and asynchronous error codes, to map to our
       categories
-- [ ] **Charging point** — on submission, on acceptance, or on delivery. This one
+- [x] **Charging point** — on submission, on acceptance, or on delivery. This one
       changes code, not configuration: the implementation charges on confirmed
-      acceptance
-- [ ] Refund treatment for failed and undelivered messages
-- [ ] **Idempotency semantics** — is re-sending the same key safe, and for how
-      long. Until this is answered, an `UNKNOWN` submission is never retried
-- [ ] Whether submissions can be queried after the fact
-- [ ] Delivery-receipt mechanism and its authentication scheme
-- [ ] Encoding and segmentation rules, which override the mock's 160/153/70/67
-- [ ] Rate limits, timeouts, retry guidance, maintenance windows
-- [ ] Sender-identity registration rules and lead times
-- [ ] Permitted content and compliance requirements
+      acceptance. Bliply bills on accepted submission, which matches
+- [ ] Refund treatment for failed and undelivered messages — open: whether a
+      message Bliply refuses after accepting it (REJECTD) is billed. The
+      customer is refunded for it either way
+- [x] **Idempotency semantics** — is re-sending the same key safe, and for how
+      long. SMPP has none, so an `UNKNOWN` submission is never retried. The
+      relay refuses to send the same key twice
+- [x] Whether submissions can be queried after the fact — not at Bliply; the
+      relay keeps its own record
+- [x] Delivery-receipt mechanism and its authentication scheme — SMPP
+      receipts, signed by the relay
+- [x] Encoding and segmentation rules, which override the mock's 160/153/70/67
+      — no emoji. Open: Unicode (Korean) on every network
+- [ ] Rate limits, timeouts, retry guidance, maintenance windows — window and
+      throttling answered. Open: the agreed messages per second
+- [ ] Sender-identity registration rules and lead times — a sender name per
+      client is possible. Open: whether one account can hold many
+- [x] Permitted content and compliance requirements — promotions 7 AM–9 PM
+      only (enforced); one-time codes need a separate account
 - [ ] Support and incident escalation contacts
 
 ## Rate limiting needs the proxy header

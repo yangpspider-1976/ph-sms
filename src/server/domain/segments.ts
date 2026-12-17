@@ -152,10 +152,22 @@ export type MessageRejection =
   | { ok: false; code: "EMPTY"; message: string }
   | { ok: false; code: "TEMPLATE_VARIABLES"; message: string }
   | { ok: false; code: "UNSUPPORTED_NON_BMP"; message: string }
+  | { ok: false; code: "UNSUPPORTED_EMOJI"; message: string }
   | { ok: false; code: "TOO_MANY_SEGMENTS"; message: string }
   | { ok: false; code: "UNSUPPORTED_CHARACTERS"; message: string };
 
 const VARIABLE_SYNTAX = /\{\{|\}\}|\$\{/;
+
+/**
+ * Emoji, as a phone would draw them: characters that show as emoji by default,
+ * and anything followed by the emoji variation selector (❤️ is ❤ + U+FE0F).
+ * Text symbols such as © or ™ are not emoji and stay allowed.
+ */
+const EMOJI = /\p{Emoji_Presentation}|\uFE0F/u;
+
+export function containsEmoji(body: string): boolean {
+  return EMOJI.test(body);
+}
 
 export function validateMessageBody(
   body: string,
@@ -163,6 +175,8 @@ export function validateMessageBody(
     maxSegments: number;
     supportsNonBmp: boolean;
     supportsUnicode: boolean;
+    /** Defaults to true; a provider that drops emoji sets it false. */
+    supportsEmoji?: boolean;
     /** Only composing and saving templates allow unresolved tokens. */
     allowVariables?: boolean;
   },
@@ -185,6 +199,9 @@ export function validateMessageBody(
       code: "UNSUPPORTED_CHARACTERS",
       message: enServerText.gsmOnly,
     };
+  }
+  if (opts.supportsEmoji === false && containsEmoji(body)) {
+    return { ok: false, code: "UNSUPPORTED_EMOJI", message: enServerText.noEmoji };
   }
   if (info.hasNonBmp && !opts.supportsNonBmp) {
     return {

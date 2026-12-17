@@ -34,6 +34,7 @@ open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 | WR-03 | Send SMS read an uploaded CSV differently from Contacts (REC-02) | The send flow uses the Contacts parser and column matching; quoted fields tested |
 | WR-04 | Retention did not cover contacts, drafts or resolved complaints (SEC-08) | The daily job also expires contacts after the contact retention period (730 days), drafts, resolved complaints and old quote recipient lists, using the admin's settings |
 | WR-05 | Smaller missing pieces | Saved drafts; password reset; expected messages per month at sign-up (AUTH-03) and on bulk inquiries; admin-editable credit packages and credit adjustments; abuse complaint handling; a delivery failure-rate alert; exponential retry backoff, so the guide's number ending 9003 now takes about 15 minutes to be rejected |
+| BLIPLY-01 | Added 2026-12-17: Bliply sends only over SMPP, from one whitelisted IP; refuses emoji; limits promotions to 7 AM–9 PM; refuses some accepted messages later; loses receipts during disconnections | SMPP relay in `relay/` and `BliplySmsProvider` (`SMS_PROVIDER=bliply`); emoji refusal; promotional sending hours at quote and dispatch; automatic refund for a refused message; `provider_balance` alert; missing-receipt cutoff. Unit, relay and end-to-end tests against a fake SMSC. Deployment and first phone tests in [SMPP-RELAY.md](SMPP-RELAY.md) |
 | REV-07 | Found in review (2026-12-07): the public demo mail box had been narrowed to verification and invitation emails, hiding the inquiry update the testing guide checks (Test 11 step 4); a browser test opened an admin page before sign-in finished | The mail box hides only password-reset links, which must never be public; Test 11 step 4 is now an automated check; the test waits for sign-in |
 | REV-06 | Found in review: smaller gaps | CONSENT_MISSING shown by its label; Emails page labels styled; its reset no longer loads both dictionaries in the browser; the acceptance checklist names the current guide |
 
@@ -47,6 +48,7 @@ open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 | A11Y-01 | Human accessibility review: pending | Real device and screen-reader review; automated axe/responsive tests are not a manual audit |
 | LIVE-01 | Explicitly deferred by user | Provider contracts/integrations, commercial/privacy approval, managed infrastructure, external email/alerts and sandbox UAT; see [implementation progress](../IMPLEMENTATION_STATUS.md) |
 | SECURITY-01 | Independent review: pending | Security/privacy sign-off and release-specific dependency scan; no independent audit was performed |
+| BLIPLY-02 | Bliply's answers pending; engineering | Many sender names on one account, billing of refused messages, Unicode on every network and the agreed rate. Then a relay server with a fixed IP, whitelisting, and the first phone tests in [SMPP-RELAY.md](SMPP-RELAY.md). The test-send mobile code counts as OTP for Bliply, which needs a separate account: still to decide |
 
 No live SMS, payment capture, external mail delivery or deployment was exercised.
 Demo inquiry emails are checked in the database sink. No messages were sent to

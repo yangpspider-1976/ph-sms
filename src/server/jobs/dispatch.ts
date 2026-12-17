@@ -20,6 +20,7 @@ import { consumeQuota, releaseQuota } from "@/server/domain/quota";
 import { isSuppressedNumber } from "@/server/domain/suppression";
 import { getSmsProvider, type SmsProvider } from "@/server/providers/sms";
 import { recordAudit } from "@/server/audit";
+import { nextWindowStart, withinWindow } from "@/server/domain/sending-hours";
 
 /**
  * Campaign dispatch.
@@ -51,6 +52,11 @@ export type DispatchSummary = {
    * some messages are PENDING again for a retry: a retry waits for the lease.
    */
   stoppedEarly: boolean;
+  /**
+   * A promotional campaign reached the end of the provider's sending window.
+   * The rest waits, untouched, until the window opens again.
+   */
+  deferredUntil?: Date;
 };
 
 /** Claims one due job using a lease, so two workers cannot take the same one. */
@@ -126,7 +132,22 @@ export async function runNextJob(
     // re-sent, so re-running its campaign every second would only repeat the
     // reconciliation query. Releasing after every run did exactly that.
     // DONE/PAUSED jobs (including a concurrent cancellation) remain untouched.
-    if (summary.stoppedEarly) {
+    if (summary.deferredUntil) {
+      // Outside the promotional window: the job sleeps until it reopens,
+      // without spending an attempt.
+      await db.update(dispatchJobs).set({
+        status: "PENDING",
+        leaseOwner: null,
+        leaseExpiresAt: null,
+        attempts: 0,
+        runAt: summary.deferredUntil,
+        updatedAt: new Date(),
+      }).where(and(
+        eq(dispatchJobs.id, job.id),
+        eq(dispatchJobs.status, "CLAIMED"),
+        eq(dispatchJobs.leaseOwner, workerId),
+      ));
+    } else if (summary.stoppedEarly) {
       await db.update(dispatchJobs).set({
         status: "PENDING",
         leaseOwner: null,
@@ -249,7 +270,18 @@ export async function dispatchCampaign(
       .limit(1)
   )[0];
 
+  // Promotional messages only go out inside the provider's sending window,
+  // checked before every message so a long campaign stops at closing time.
+  const window =
+    campaign.purpose === "PROMOTIONAL" && provider.capabilities.limitsPromotionalHours
+      ? { startHour: config.promotionalSendStartHour, endHour: config.promotionalSendEndHour }
+      : null;
+
   for (const item of pending) {
+    if (window && !withinWindow(new Date(), window)) {
+      summary.deferredUntil = nextWindowStart(new Date(), window);
+      break;
+    }
     // Out of time: stop between messages, never inside one. A run killed after
     // PENDING -> SUBMITTING strands that message for an operator; stopping here
     // leaves the rest PENDING, and the job is claimed again once its lease lapses.

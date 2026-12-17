@@ -29,6 +29,24 @@ const schema = z.object({
   /** Same idea for ciphertext: decrypt with either, encrypt with the new one. */
   DATA_ENCRYPTION_KEY_PREVIOUS: z.string().default(""),
 
+  /**
+   * Which real SMS provider APP_MODE PARTNER_SANDBOX or LIVE uses. MOCK always
+   * uses the mock, whatever this says, so the demo can never send a real SMS.
+   */
+  SMS_PROVIDER: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.enum(["partner", "bliply"]).default("partner"),
+  ),
+  /** Bliply: whether non-GSM characters (₱, Korean) may be sent. Unconfirmed by Bliply. */
+  BLIPLY_SUPPORTS_UNICODE: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() !== "" ? v.trim() : "true"),
+    z.enum(["true", "false"]).transform((v) => v === "true"),
+  ),
+  /** How long one submission to the provider may take before it counts as UNKNOWN. */
+  PARTNER_SMS_TIMEOUT_MS: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.coerce.number().int().positive().default(45_000),
+  ),
   PARTNER_SMS_BASE_URL: z.string().default(""),
   PARTNER_SMS_API_KEY: z.string().default(""),
   PARTNER_SMS_WEBHOOK_SECRET: z.string().default(""),

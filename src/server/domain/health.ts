@@ -206,6 +206,33 @@ export async function healthReport(): Promise<HealthReport> {
     detail: failedJobs > 0 ? `${failedJobs} job(s) exhausted their retries.` : "None.",
   });
 
+  /* --- Our account with the SMS provider -------------------------------- */
+
+  // The provider refuses every message once our prepaid balance runs out, at
+  // submission or in a later receipt. Nothing else shows it: customers' own
+  // wallets are fine, their sends just stop arriving.
+  const balanceRefusals = (
+    await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(messageItems)
+      .where(
+        and(
+          eq(messageItems.errorCategory, "BALANCE"),
+          gt(messageItems.updatedAt, sql`now() - interval '24 hours'`),
+        ),
+      )
+  )[0]?.n ?? 0;
+
+  checks.push({
+    name: "provider_balance",
+    status: balanceRefusals > 0 ? "failing" : "ok",
+    value: balanceRefusals,
+    detail:
+      balanceRefusals > 0
+        ? `${balanceRefusals} message(s) refused in 24 hours because the SMS provider balance ran out. Top up the provider account.`
+        : "None.",
+  });
+
   /* --- Configuration ----------------------------------------------------- */
 
   if (rotationInProgress()) {

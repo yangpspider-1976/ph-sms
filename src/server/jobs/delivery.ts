@@ -1,9 +1,10 @@
 import "server-only";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { messageItems, providerEvents } from "@/server/db/schema";
 import { getSmsProvider, type DeliveryEvent, type SmsProvider } from "@/server/providers/sms";
-import { isUniqueViolation } from "@/server/domain/wallet";
+import { isUniqueViolation, postPurchase } from "@/server/domain/wallet";
+import { enServerText } from "@/i18n/locales/en-server-text";
 
 /**
  * Delivery receipt ingestion.
@@ -153,15 +154,38 @@ async function applyEvent(
 
     // Delivery is only ever recorded from a verified provider event. Nothing in
     // this codebase marks a message delivered on its own.
+    // Refused after acceptance means it never reached a network, so the
+    // customer gets the charge back. Plain non-delivery is not refunded: that
+    // message was sent. Reaching here at most once per message (the terminal
+    // check above) is what keeps this a single refund.
+    const refund =
+      mapped.refusedByProvider === true &&
+      mapped.status !== "DELIVERED" &&
+      item.charged &&
+      item.costCentavos > 0;
+
     await tx
       .update(messageItems)
       .set({
         deliveryStatus: mapped.status as typeof item.deliveryStatus,
         deliveredAt: mapped.status === "DELIVERED" ? mapped.occurredAt : null,
         errorCode: mapped.code ?? item.errorCode,
+        errorCategory: mapped.category ?? item.errorCategory,
+        ...(refund ? { charged: false } : {}),
         updatedAt: new Date(),
       })
       .where(eq(messageItems.id, item.id));
+
+    if (refund) {
+      await postPurchase(tx, {
+        organizationId: item.organizationId,
+        amountCentavos: item.costCentavos,
+        operationRef: `refund:refused:${item.stableKey}`,
+        type: "REFUND",
+        campaignId: item.campaignId,
+        reason: enServerText.refusedAfterAcceptance,
+      });
+    }
 
     await finish("APPLIED");
     return { status: "APPLIED", messageItemId: item.id, delivery: mapped.status };
@@ -219,4 +243,27 @@ function safeJson(raw: string): Record<string, unknown> {
   } catch {
     return { raw: raw.slice(0, 2000) };
   }
+}
+
+/**
+ * Marks accepted messages whose receipt never came as "No receipt available".
+ *
+ * Some providers drop a receipt for good when our connection is down at the
+ * moment they send it, and offer no way to look it up later. Without a cut-off
+ * those messages would wait forever. UNAVAILABLE is not terminal, so a receipt
+ * that does turn up later still applies.
+ */
+export async function markMissingReceipts(cutoffHours: number): Promise<number> {
+  const rows = await db
+    .update(messageItems)
+    .set({ deliveryStatus: "UNAVAILABLE", updatedAt: new Date() })
+    .where(
+      and(
+        eq(messageItems.submissionStatus, "ACCEPTED"),
+        eq(messageItems.deliveryStatus, "PENDING"),
+        lt(messageItems.acceptedAt, sql`now() - make_interval(hours => ${cutoffHours})`),
+      ),
+    )
+    .returning({ id: messageItems.id });
+  return rows.length;
 }

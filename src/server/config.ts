@@ -55,6 +55,20 @@ export const configSchema = z.object({
   dispatchLeaseSeconds: z.number().int().positive(),
   maxDispatchAttempts: z.number().int().positive(),
   providerMessagesPerSecond: z.number().int().min(1).max(1000),
+
+  /**
+   * Promotional sending window, Asia/Manila hours, end exclusive. Only applied
+   * when the SMS provider enforces one (Bliply: 7 AM to 9 PM).
+   */
+  promotionalSendStartHour: z.number().int().min(0).max(23),
+  promotionalSendEndHour: z.number().int().min(1).max(24),
+
+  /**
+   * An accepted message with no delivery receipt after this many hours is shown
+   * as "No receipt available". Some providers drop receipts sent while the
+   * connection was down, so waiting forever would leave it pending for good.
+   */
+  deliveryReceiptCutoffHours: z.number().int().min(1).max(24 * 30),
 });
 
 export type AppConfig = z.infer<typeof configSchema>;
@@ -96,6 +110,10 @@ export const MOCK_DEFAULTS: AppConfig = {
   dispatchLeaseSeconds: 60,
   maxDispatchAttempts: 5,
   providerMessagesPerSecond: 10, // demo pacing only; partner capacity still needs confirmation
+
+  promotionalSendStartHour: 7,
+  promotionalSendEndHour: 21,
+  deliveryReceiptCutoffHours: 72,
 };
 
 /** CSV columns. phone_number is the only required one. */

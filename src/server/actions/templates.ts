@@ -8,6 +8,7 @@ import { getEffectiveConfig } from "@/server/domain/app-config";
 import { archiveTemplate, saveTemplate } from "@/server/domain/templates";
 import { isUuid } from "@/server/uuid";
 import { enServerText } from "@/i18n/locales/en-server-text";
+import { compositionRules } from "@/server/providers/sms";
 
 export type TemplateResult = { ok: boolean; message: string };
 
@@ -38,8 +39,7 @@ export async function saveTemplateAction(formData: FormData): Promise<TemplateRe
 
   const check = validateMessageBody(parsed.data.body, {
     maxSegments: (await getEffectiveConfig()).maxSegmentsPerMessage,
-    supportsNonBmp: true,
-    supportsUnicode: true,
+    ...compositionRules(),
     allowVariables: true,
   });
   if (!check.ok) return { ok: false, message: check.message };
