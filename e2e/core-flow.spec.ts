@@ -182,6 +182,12 @@ test.describe("core journey", () => {
       page.getByText("Finished means no dispatch work remains").first(),
     ).toBeVisible();
 
+    // The list counts the same messages: two recipients, one accepted.
+    await page.goto("/app/campaigns");
+    const listed = page.locator("main tbody tr").first().locator("td");
+    await expect(listed.nth(2)).toHaveText("2");
+    await expect(listed.nth(3)).toHaveText("1");
+
     /* --- 10. The ledger reconciles -------------------------------------- */
 
     await page.goto("/app/credits");

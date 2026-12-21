@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, sql, type SQL } from "drizzle-orm";
 import { db } from "@/server/db";
 import { campaigns, messageItems, ledgerEntries, reservations } from "@/server/db/schema";
 
@@ -32,6 +32,12 @@ export async function listCampaignsForOrg(
     ? and(eq(campaigns.organizationId, organizationId), eq(campaigns.status, "SCHEDULED"))
     : eq(campaigns.organizationId, organizationId);
 
+  // $count, not a hand-written sql subquery: in a query without joins Drizzle
+  // drops the table name from columns placed directly in a sql template, and
+  // "campaign_id" = "id" then compares a message with itself and counts 0.
+  const messagesWith = (state: SQL) =>
+    db.$count(messageItems, and(eq(messageItems.campaignId, campaigns.id), state));
+
   return db
     .select({
       id: campaigns.id,
@@ -42,16 +48,8 @@ export async function listCampaignsForOrg(
       scheduledAt: campaigns.scheduledAt,
       createdAt: campaigns.createdAt,
       cost: campaigns.maxAuthorizedCostCentavos,
-      accepted: sql<number>`(
-        select count(*) from ${messageItems}
-        where ${messageItems.campaignId} = ${campaigns.id}
-          and ${messageItems.submissionStatus} = 'ACCEPTED'
-      )::int`,
-      delivered: sql<number>`(
-        select count(*) from ${messageItems}
-        where ${messageItems.campaignId} = ${campaigns.id}
-          and ${messageItems.deliveryStatus} = 'DELIVERED'
-      )::int`,
+      accepted: messagesWith(eq(messageItems.submissionStatus, "ACCEPTED")),
+      delivered: messagesWith(eq(messageItems.deliveryStatus, "DELIVERED")),
     })
     .from(campaigns)
     .where(where)
