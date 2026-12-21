@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { IconCheckCircle, IconFile } from "./icons";
 import { cx } from "./ui";
 import { useLocale, useT } from "@/i18n/client";
+import { formatFileSize } from "@/i18n/format";
 
 /**
  * File picker drawn as a drop zone.
@@ -23,6 +24,7 @@ export function FileDrop({
   name,
   accept,
   required,
+  multiple,
   title,
   hint,
   layout = "row",
@@ -33,6 +35,8 @@ export function FileDrop({
   name?: string;
   accept?: string;
   required?: boolean;
+  /** Takes several files at once. The form submits them all under `name`. */
+  multiple?: boolean;
   /** The visible label, and the input's accessible name. */
   title: string;
   hint?: string;
@@ -46,33 +50,41 @@ export function FileDrop({
   onFile?: (file: File | undefined) => void;
 }) {
   const t = useT();
-  const { tag } = useLocale();
+  const { locale } = useLocale();
   const input = useRef<HTMLInputElement>(null);
-  const [chosen, setChosen] = useState<{ name: string; size: number } | null>(null);
+  const [chosen, setChosen] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
 
   // A form reset empties the input without firing `change`.
   useEffect(() => {
     const form = input.current?.form;
     if (!form) return;
-    const clear = () => setChosen(null);
+    const clear = () => setChosen([]);
     form.addEventListener("reset", clear);
     return () => form.removeEventListener("reset", clear);
   }, []);
 
   function changed(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    onFile?.(file);
+    const files = [...(event.target.files ?? [])];
+    onFile?.(files[0]);
     if (keepSelection) {
-      setChosen(file ? { name: file.name, size: file.size } : null);
+      setChosen(files);
     } else {
       // Otherwise picking the same file twice in a row fires nothing.
       event.target.value = "";
     }
   }
 
-  const describedBy = chosen || hint ? `${id}-detail` : undefined;
-  const action = chosen ? t.components.fileDrop.change : t.components.fileDrop.browse;
+  const names = chosen.map((file) => file.name).join(", ");
+  const detail =
+    chosen.length > 0
+      ? {
+          files: chosen.length === 1 ? names : t.components.fileDrop.several(chosen.length, names),
+          size: formatFileSize(chosen.reduce((sum, file) => sum + file.size, 0), locale),
+        }
+      : null;
+  const describedBy = detail || hint ? `${id}-detail` : undefined;
+  const action = detail ? t.components.fileDrop.change : t.components.fileDrop.browse;
 
   return (
     <div
@@ -93,14 +105,14 @@ export function FileDrop({
       {layout === "row" ? (
         <>
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white text-muted">
-            {chosen ? <IconCheckCircle size={20} className="text-success-fg" /> : <IconFile size={20} />}
+            {detail ? <IconCheckCircle size={20} className="text-success-fg" /> : <IconFile size={20} />}
           </span>
           {/* Narrow enough to stay beside the icon on a phone; the button wraps. */}
           <span className="min-w-0 flex-1 basis-40">
             <label htmlFor={id} className="block text-[13.5px] font-semibold text-ink">
               {title}
             </label>
-            <Detail id={describedBy} chosen={chosen} hint={hint} tag={tag} />
+            <Detail id={describedBy} detail={detail} hint={hint} />
           </span>
           <span
             aria-hidden="true"
@@ -112,12 +124,12 @@ export function FileDrop({
       ) : (
         <>
           <span className="mx-auto mb-2 flex h-9 w-9 items-center justify-center text-muted">
-            {chosen ? <IconCheckCircle size={26} className="text-success-fg" /> : <IconFile size={26} />}
+            {detail ? <IconCheckCircle size={26} className="text-success-fg" /> : <IconFile size={26} />}
           </span>
           <label htmlFor={id} className="block text-[13.5px] text-body">
             {title}
           </label>
-          <Detail id={describedBy} chosen={chosen} hint={hint} tag={tag} />
+          <Detail id={describedBy} detail={detail} hint={hint} />
           <span aria-hidden="true" className="mt-1 block text-[13px] text-muted">
             {t.components.fileDrop.or}
           </span>
@@ -137,6 +149,7 @@ export function FileDrop({
         type="file"
         accept={accept}
         required={required}
+        multiple={multiple}
         aria-describedby={describedBy}
         // An empty title stops the browser's own "No file chosen" tooltip.
         title=""
@@ -149,19 +162,17 @@ export function FileDrop({
 
 function Detail({
   id,
-  chosen,
+  detail,
   hint,
-  tag,
 }: {
   id: string | undefined;
-  chosen: { name: string; size: number } | null;
+  detail: { files: string; size: string } | null;
   hint: string | undefined;
-  tag: string;
 }) {
-  if (chosen) {
+  if (detail) {
     return (
       <span id={id} className="block truncate text-[12.5px] text-body">
-        <span className="font-semibold text-ink">{chosen.name}</span> · {formatSize(chosen.size, tag)}
+        <span className="font-semibold text-ink">{detail.files}</span> · {detail.size}
       </span>
     );
   }
@@ -170,12 +181,4 @@ function Detail({
       {hint}
     </span>
   ) : null;
-}
-
-/** Binary units, to match the "4 MiB" the upload limit is stated in. */
-function formatSize(bytes: number, tag: string): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const kib = bytes / 1024;
-  if (kib < 1024) return `${kib.toLocaleString(tag, { maximumFractionDigits: kib < 10 ? 1 : 0 })} KiB`;
-  return `${(kib / 1024).toLocaleString(tag, { maximumFractionDigits: 1 })} MiB`;
 }

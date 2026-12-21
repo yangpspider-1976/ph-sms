@@ -1,6 +1,6 @@
 # Security and privacy handover checklist
 
-Updated 2026-11-17. This records implementation evidence and review work; it is
+Updated 2026-12-21. This records implementation evidence and review work; it is
 not a security certification or approval of the draft policies. Check a box
 only after the named reviewer attaches evidence for the release being accepted.
 
@@ -12,6 +12,7 @@ only after the named reviewer attaches evidence for the release being accepted.
 | Personalized messages | Per-recipient rendered text is encrypted; quote/campaign snapshots prevent later contact edits changing a send | Review retention and support access to message content |
 | Consent and opt-outs | Consent metadata; promotional sending off by default (admin switch), with consent checks at quote, confirmation and dispatch when on; organization/global suppression, recheck at dispatch | DPO/business/partner approval of collection evidence, notices and opt-out process |
 | Uploads/downloads | File/row limits, explicit column mapping, formula-safe CSV, authenticated downloads, export audit events | Exercise malicious CSVs and confirm spreadsheet behavior in the team's tools |
+| Sender ID papers, including valid IDs | PDF, JPG or PNG only, decided from the file's first bytes and not its name; encrypted; opened only by the business's Owner and Organization Admins and by platform admins, with every opening in the audit log; deleted 90 days after the decision. **Files are not checked for viruses**, and the reviewer's page says so | DPO approval of collecting IDs, the wording on the form, who may open them and the 90 days; decide whether files need a virus scan |
 | Billing and dispatch | Integer centavos; reservations; idempotency; UNKNOWN query-only reconciliation; shared provider pacing | Verify partner charging, retry and throughput contracts before live adapter work |
 | Input and abuse controls | Server validation, rate limits, content policy checks, approval holds | Review actual traffic limits and trusted ingress configuration |
 | Secrets | Environment-based keys, previous-key support and rotation tooling | Assign key custodians; configure a secret manager and restricted runtime identities later |

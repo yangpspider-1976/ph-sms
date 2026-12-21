@@ -64,6 +64,14 @@ pipeline, platform-wide suppression and the audit log. It is *not* an
 organization role: a platform admin has no implicit access to a tenant's send
 screens, and there is no "impersonate this customer" control.
 
+## Who can open the papers of a sender ID application
+
+They include people's IDs, so `sender.view` is not enough. Only the roles with
+`sender.apply` (Owner and Organization Admin) see, add, open and remove them, and
+only their own organization's. Adding and removing stop once the application is
+decided. A Platform Admin opens them from Admin → Sender IDs. Every opening is
+recorded in the audit log.
+
 ## How it is enforced
 
 Every check runs on the server against the authenticated user's membership:
@@ -103,5 +111,6 @@ cannot remove the last Owner.
 ## Not covered by tests
 
 The permission matrix is exercised through the export route (Viewer 403 on full,
-200 on masked; Owner 200 on full), the approval tests and cross-tenant isolation
+200 on masked; Owner 200 on full), the papers of a sender ID (Viewer 403, another
+organization 404, signed out 401), the approval tests and cross-tenant isolation
 tests. There is no test that walks every cell of the table above.

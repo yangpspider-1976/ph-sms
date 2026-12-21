@@ -2,7 +2,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 import { eq } from "drizzle-orm";
 import { closeDb, db, resetDb } from "@/test/db";
 import { createTenant, NUMBERS, type Tenant } from "@/test/fixtures";
-import { contacts, suppressions } from "@/server/db/schema";
+import { contacts, senderDocuments, senderIdentities, suppressions } from "@/server/db/schema";
+import { attachSenderDocument, openSenderDocument } from "@/server/domain/sender-documents";
 import { addSuppression, isSuppressedNumber } from "@/server/domain/suppression";
 import { currentKeyVersion, encrypt, numberHash } from "@/server/security/crypto";
 import { maskNormalized } from "@/server/domain/phone";
@@ -191,6 +192,33 @@ describe("the safe rotation", () => {
     )[0]!;
     expect(decrypt(row.numberEncrypted)).toBe(NUMBERS.ok(1));
     expect(row.keyVersion).toBe(2);
+  });
+
+  it("re-encrypts attached papers so they open under the new key alone", async () => {
+    await db.update(senderIdentities).set({ status: "PENDING" });
+    const bytes = Buffer.from("%PDF-1.7 sample letter", "latin1");
+    const outcome = await attachSenderDocument({
+      organizationId: tenant.organizationId,
+      userId: tenant.userId,
+      senderId: tenant.senderIdentityId,
+      kind: "AUTHORIZATION_LETTER",
+      filename: "letter.pdf",
+      bytes,
+    });
+    const open = () =>
+      openSenderDocument((outcome as { id: string }).id, {
+        kind: "PLATFORM_ADMIN",
+        userId: tenant.userId,
+      });
+
+    // While both keys are set, a paper stored under the old one still opens.
+    await useRotation();
+    expect((await open())!.content).toEqual(bytes);
+
+    expect((await rotateKeys()).senderDocuments).toBe(1);
+    await useNewKeyOnly();
+    expect((await open())!.content).toEqual(bytes);
+    expect(await db.$count(senderDocuments)).toBe(1);
   });
 
   it("is safe to run twice", async () => {

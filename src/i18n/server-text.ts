@@ -157,6 +157,7 @@ const PATTERNS: Pattern[] = [
   ],
   [/^That code did not match\. (\d+) attempts? left\.$/, (s, m) => s.codeMismatchAttemptsLeft(m[1]!)],
   [/^You have already applied for (.+)\.$/, (s, m) => s.alreadyApplied(m[1]!)],
+  [/^An application can hold at most (\d+) files\.$/, (s, m) => s.tooManyDocuments(m[1]!)],
   [/^This payment is already ([a-z ]+)\.$/, (s, m, t) => s.paymentAlready(labelFor(t.status.payment, m[1]!))],
   [/^The gateway event was not accepted \((.+)\)\.$/, (s, m) => s.gatewayNotAccepted(m[1]!)],
   [/^(.+) approved \(demo mode only\)\.$/, (s, m) => s.senderApprovedDemo(m[1]!)],

@@ -21,6 +21,7 @@ MOCK staging and record the tested revision, browser, locale and evidence.
 | Pricing | Change demo segment price as admin; new quotes use it while existing valid quotes preserve their snapshot; history records the editor | [ ] |
 | Email templates | Edit English and Korean wording; use only supported placeholders; trigger a demo verification/inquiry email and inspect the mail sink | [ ] |
 | Inquiry workflow | Change an inquiry status once; customer/operator notifications are created; saving the same status does not duplicate them | [ ] |
+| Sender ID documents | Use sample files, never real IDs. As Owner, apply for a sender name with a PDF and a photo attached; add and remove a file while it waits; a file of another type is refused with the reason. As admin, open the files under Sender IDs, see what is still needed, and reject the name; the Owner can open the files but no longer change them, and can apply again with the same name. A Viewer does not see the files | [ ] |
 | Sending pace | Lower demo provider pace in Settings; send multiple messages and observe spaced submissions across campaigns without extra charges | [ ] |
 | Monitoring | Open System health; inspect active alerts, severity, evidence and response instructions; verify the JSON health output | [ ] |
 | Roles | Repeat relevant flows as Owner, Sender, Viewer, Approver and Org Admin; restricted mutations are refused on the server | [ ] |

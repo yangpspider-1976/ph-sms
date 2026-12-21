@@ -97,7 +97,7 @@ shown on `/verify-email`; nothing leaves the machine.
 | `npm run seed` | Reset demo fixtures |
 | `npm run db:dev` / `npm run db:reset` | Local database server / wipe it |
 | `npm run worker` | Dispatch worker — run alongside `dev` to actually send |
-| `npm run retention` | Apply retention windows (uploads, message detail, audit, sessions) |
+| `npm run retention` | Apply retention windows (uploads, sender ID papers, message detail, audit, sessions) |
 | `npm run export-suppressions` | Write the opt-out journal — **store it off-database** |
 | `npm run import-suppressions` | Re-apply the journal after a restore |
 | `npm run rotate-keys` | Re-key stored hashes and ciphertext during a key rotation |
@@ -212,9 +212,9 @@ look today. Nothing is pointed at it yet — that is a deployment task.
 ## Retention and backups
 
 `npm run retention` applies the configured windows: uploaded files and rejected rows expire
-first, message detail is *redacted rather than deleted* so campaign totals and the ledger still
-reconcile, and processed provider events are dropped while quarantined ones are kept for an
-operator.
+first, the papers attached to a sender ID are deleted 90 days after the decision on it, message
+detail is *redacted rather than deleted* so campaign totals and the ledger still reconcile, and
+processed provider events are dropped while quarantined ones are kept for an operator.
 
 Two things the job cannot do, both found by rehearsing the restore:
 

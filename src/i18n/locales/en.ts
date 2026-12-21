@@ -256,6 +256,7 @@ export const en = {
       browse: "Browse files",
       change: "Choose a different file",
       or: "or",
+      several: (n: number, names: string) => `${n} files: ${names}`,
     },
     notifications: {
       title: "Notifications",
@@ -307,8 +308,8 @@ export const en = {
       intentHint: "Who receives your messages, and how they agreed to hear from you.",
       submit: "Submit for review",
       submitting: "Submitting…",
-      noIdScans:
-        "We do not ask for personal ID scans. Business registration details are used to verify the organization only.",
+      idScans:
+        "No personal ID is needed to open an account, and business registration details are used to verify the organization only. When you request a sender name later, the mobile networks also ask for business papers and the IDs of the person who signs them.",
     },
     demoLogins: {
       title: "Demo logins",
@@ -822,6 +823,7 @@ export const en = {
       notSubmitted: "Not submitted",
       apply: "Apply for review",
       applying: "Submitting…",
+      applyAgain: "You can apply again with the same name.",
       demoApproveNote: (value: string) =>
         `Demo mode: approve ${value} yourself instead of waiting for a reviewer.`,
       demoApprove: "Approve (demo)",
@@ -1292,7 +1294,7 @@ export const en = {
       "Create an account with your registered business details. A reviewer checks them before you can send \u2014 this is what keeps the platform usable for everyone on it.",
     step2Title: "Get a sender identity approved",
     step2Body:
-      "The sender identity is the name recipients see. It has to match your business, and approval is a platform decision rather than something you set yourself.",
+      "The sender identity is the name recipients see. It has to match your business, and approval is a platform decision rather than something you set yourself. Have your authorization letter, SEC or DTI papers and the signatory's IDs ready: the mobile networks ask for them.",
     step3Title: "Add your recipients",
     step3Body:
       "Paste numbers, upload a CSV, or pick a saved group. Numbers are normalized, duplicates removed and opt-outs excluded before you are shown a price.",
@@ -1731,6 +1733,7 @@ export const en = {
       rowAuditEvents: "Audit events",
       rowContacts: "Contacts",
       rowSuppression: "Suppression",
+      rowSenderDocuments: "Sender documents, after the decision",
       beforeLiveTitle: "Before switching to LIVE",
       beforeLiveItems: {
         partnerSchemas: "Partner request, response and error schemas, with sample payloads",
@@ -1767,6 +1770,7 @@ export const en = {
         auditRetentionDays: "Audit log retention (days)",
         contactRetentionDays: "Contact retention (days)",
         suppressionRetentionDays: "Opt-out retention (days)",
+        senderDocumentRetentionDays: "Sender documents kept after the decision (days)",
         maxDispatchAttempts: "Delivery attempts before giving up",
         providerMessagesPerSecond: "Provider submissions per second (shared across organizations)",
         promotionalSendStartHour: "Promotional sending starts (hour, Philippine time)",
@@ -2022,8 +2026,49 @@ export const en = {
     reasonWhy: "Why this decision was made",
     reasonOptionalPlaceholder: "Optional note kept with the record",
     recordFor: (name: string) => `Record for ${name}`,
-    noIdScansNote:
-      "Personal ID scans are not collected. Verification is based on the business registration details supplied.",
+    idScansNote:
+      "No personal ID is collected at this step. Verification is based on the business registration details supplied; IDs are attached only to sender ID applications.",
+  },
+
+  /** The papers attached to a sender ID application, for the business and its reviewer. */
+  senderDocuments: {
+    title: "Documents",
+    count: (n: number) => `${n} document${n === 1 ? "" : "s"}`,
+    intro: (mib: number) =>
+      `The mobile networks ask for these papers before they accept a name. You can apply now and add them while the request is waiting for review. PDF, JPG or PNG, up to ${mib} MiB each; one box can take several files.`,
+    handling: (days: number) =>
+      `Files are stored encrypted. Only the owner and admins of your organization and our reviewers can open them, and they are deleted ${days} day${days === 1 ? "" : "s"} after the decision.`,
+    demoTitle: "Demo site: attach sample files only",
+    demoBody:
+      "Anyone with the demo login can open what you attach. Do not attach real papers or IDs.",
+    kinds: {
+      AUTHORIZATION_LETTER: "Authorization letter",
+      BUSINESS_REGISTRATION: "SEC or DTI registration",
+      GENERAL_INFORMATION_SHEET: "General Information Sheet (GIS)",
+      SIGNATORY_ID: "Valid IDs of the signatory",
+    },
+    hints: {
+      AUTHORIZATION_LETTER:
+        "Signed by the person who can sign for your business, and naming the sender you are applying for.",
+      BUSINESS_REGISTRATION: "SEC Certificate of Registration, or DTI Certificate.",
+      GENERAL_INFORMATION_SHEET:
+        "Certified true copy of the latest one. Not needed with a DTI Certificate.",
+      SIGNATORY_ID: "Government-issued IDs of the person who signed the letter.",
+    },
+    notAttached: "Not attached",
+    gisNotAttached: "Not attached. Not needed with a DTI Certificate.",
+    stillNeeded: (kinds: string) => `Still needed: ${kinds}.`,
+    addFile: "Add file",
+    addFileTo: (kind: string) => `Add file: ${kind}`,
+    removeFile: (name: string) => `Remove ${name}`,
+    opensNewTab: "(opens in a new tab)",
+    removing: "Removing…",
+    attaching: (n: number, total: number) =>
+      total === 1 ? "Attaching…" : `Attaching file ${n} of ${total}…`,
+    someNotAttached: "Some files were not attached",
+    addAgain: "Your application was sent. Add these files to it in the list below.",
+    notRemoved: "Not removed",
+    notScanned: "Attached files are not checked for viruses.",
   },
 
   roles: {

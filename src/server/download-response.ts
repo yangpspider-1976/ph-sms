@@ -22,6 +22,33 @@ export function download(file: ExportFile): NextResponse {
   });
 }
 
+/**
+ * A paper a customer attached, opened in the browser instead of downloaded, so
+ * that reviewing an ID leaves no copy of it on the reviewer's computer.
+ *
+ * Showing an uploaded file on our own origin is safe only because its type is a
+ * PDF or an image, was read from the file itself, and cannot be second-guessed
+ * by the browser (`nosniff`, next.config.ts). An image is also sandboxed, which
+ * a PDF cannot be: Chrome refuses to show one that is.
+ */
+export function showDocument(file: {
+  filename: string;
+  contentType: string;
+  content: Buffer;
+}): NextResponse {
+  return new NextResponse(new Uint8Array(file.content), {
+    status: 200,
+    headers: {
+      "Content-Type": file.contentType,
+      "Content-Disposition": `inline; filename="${file.filename}"`,
+      "Cache-Control": "private, no-store, max-age=0",
+      ...(file.contentType.startsWith("image/")
+        ? { "Content-Security-Policy": "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox" }
+        : {}),
+    },
+  });
+}
+
 const escapeHtml = (text: string) =>
   text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 

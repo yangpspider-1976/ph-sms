@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dateToPlatformWallTime, PLATFORM_TIME_ZONE, platformWallTimeToDate } from "./format";
+import {
+  dateToPlatformWallTime,
+  formatFileSize,
+  PLATFORM_TIME_ZONE,
+  platformWallTimeToDate,
+} from "./format";
 
 /**
  * Reading a typed date and time.
@@ -69,5 +74,18 @@ describe("dateToPlatformWallTime", () => {
     for (const typed of ["2026-01-15T09:05:00", "2026-07-31T23:59:59", "2026-12-25T12:30:00"]) {
       expect(dateToPlatformWallTime(platformWallTimeToDate(typed)!), typed).toBe(typed);
     }
+  });
+});
+
+describe("formatFileSize", () => {
+  it("uses the units the upload limit is stated in", () => {
+    const sizes = [512, 1536, 37 * 1024, 1.25 * 1024 * 1024, 4 * 1024 * 1024];
+    expect(sizes.map((bytes) => formatFileSize(bytes, "en"))).toEqual([
+      "512 B",
+      "1.5 KiB",
+      "37 KiB",
+      "1.3 MiB",
+      "4 MiB",
+    ]);
   });
 });

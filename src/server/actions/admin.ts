@@ -10,6 +10,8 @@ import { stopCampaign } from "@/server/jobs/dispatch";
 import { dispatchAfterResponse } from "@/server/jobs/dispatch-after-response";
 import { requirePlatformAdmin } from "@/server/auth/context";
 import { recordAudit } from "@/server/audit";
+import { missingSenderDocuments } from "@/server/domain/sender-document-rules";
+import { listSenderDocuments } from "@/server/domain/sender-documents";
 import { addSuppression } from "@/server/domain/suppression";
 import { normalizePhone, splitPastedNumbers } from "@/server/domain/phone";
 import { debitWallet, ensureWallet, postPurchase, WalletError } from "@/server/domain/wallet";
@@ -160,6 +162,10 @@ export async function decideSenderAction(formData: FormData): Promise<AdminResul
       })
       .where(eq(senderIdentities.id, parsed.data.senderId));
 
+    // Papers may reach the platform another way, so a missing one does not
+    // block the decision; the record says what was attached when it was made.
+    const papers = (await listSenderDocuments({ senderIds: [sender.id] }, tx)).get(sender.id) ?? [];
+
     await recordAudit(
       {
         action: "admin.sender_decision",
@@ -168,7 +174,11 @@ export async function decideSenderAction(formData: FormData): Promise<AdminResul
         actorKind: "PLATFORM_ADMIN",
         objectType: "sender_identity",
         objectId: sender.id,
-        metadata: { decision: parsed.data.decision, sender: sender.value },
+        metadata: {
+          decision: parsed.data.decision,
+          sender: sender.value,
+          documentsMissing: missingSenderDocuments(papers).join(", ") || "none",
+        },
       },
       tx,
     );

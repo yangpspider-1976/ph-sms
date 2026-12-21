@@ -98,6 +98,15 @@ export function formatNumber(value: number, locale: Locale): string {
   return new Intl.NumberFormat(LOCALE_TAGS[locale]).format(value);
 }
 
+/** A file's size, in binary units to match the "4 MiB" the upload limit is stated in. */
+export function formatFileSize(bytes: number, locale: Locale): string {
+  if (bytes < 1024) return `${bytes} B`;
+  const kib = bytes / 1024;
+  const [value, unit, digits] = kib < 1024 ? [kib, "KiB", kib < 10 ? 1 : 0] : [kib / 1024, "MiB", 1];
+  const number = new Intl.NumberFormat(LOCALE_TAGS[locale], { maximumFractionDigits: digits });
+  return `${number.format(value)} ${unit}`;
+}
+
 /**
  * Money, from integer centavos.
  *

@@ -11,6 +11,8 @@ import {
   notifications,
   providerEvents,
   quotes,
+  senderDocuments,
+  senderIdentities,
   sessions,
 } from "@/server/db/schema";
 import { MOCK_DEFAULTS, type AppConfig } from "@/server/config";
@@ -30,7 +32,9 @@ import { recordAudit } from "@/server/audit";
  *    ledger still reconcile;
  *  - suppression is kept far longer than contacts on purpose. An opt-out has to
  *    outlive the contact record it came from, or deleting a contact would
- *    quietly revive consent.
+ *    quietly revive consent;
+ *  - the papers attached to a sender ID stay while the application waits, and
+ *    their window starts at the decision. The decision itself is kept.
  *
  * Restoring a backup can bring deleted data back. That is a real gap and it
  * belongs in the restore procedure, not in this job — see README.
@@ -39,6 +43,7 @@ import { recordAudit } from "@/server/audit";
 export type RetentionSummary = {
   contactsExpired: number;
   importsExpired: number;
+  senderDocumentsDeleted: number;
   messageDetailRedacted: number;
   providerEventsDeleted: number;
   auditEventsDeleted: number;
@@ -58,6 +63,16 @@ export async function runRetention(
   const expiredContacts = await db.delete(contacts)
     .where(lt(contacts.updatedAt, days(config.contactRetentionDays)))
     .returning({ id: contacts.id });
+
+  // An application that is waiting (again) has no decision date.
+  const decidedLongAgo = db
+    .select({ id: senderIdentities.id })
+    .from(senderIdentities)
+    .where(lt(senderIdentities.decidedAt, days(config.senderDocumentRetentionDays)));
+  const documentsDeleted = await db
+    .delete(senderDocuments)
+    .where(inArray(senderDocuments.senderIdentityId, decidedLongAgo))
+    .returning({ id: senderDocuments.id });
 
   /* --- Message detail ---------------------------------------------------- */
 
@@ -128,6 +143,7 @@ export async function runRetention(
   const summary: RetentionSummary = {
     contactsExpired: expiredContacts.length,
     importsExpired,
+    senderDocumentsDeleted: documentsDeleted.length,
     messageDetailRedacted: redacted.length,
     providerEventsDeleted: providerDeleted.length,
     auditEventsDeleted: auditDeleted.length,

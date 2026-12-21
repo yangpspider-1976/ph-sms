@@ -129,7 +129,7 @@ export default async function VerificationPage({
                 ) : null}
 
                 <p className="mt-3 text-[12px] text-muted">
-                  {t.adminExtra.noIdScansNote}
+                  {t.adminExtra.idScansNote}
                 </p>
 
                 <div className="mt-4">

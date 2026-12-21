@@ -6,8 +6,12 @@ import { z } from "zod";
 import { db } from "@/server/db";
 import { senderIdentities } from "@/server/db/schema";
 import { authorize } from "@/server/auth/context";
-import { isUniqueViolation } from "@/server/domain/wallet";
+import { getEffectiveConfig } from "@/server/domain/app-config";
+import { SENDER_DOCUMENT_KINDS } from "@/server/domain/sender-document-rules";
+import { attachSenderDocument, removeSenderDocument } from "@/server/domain/sender-documents";
+import { applyForSender } from "@/server/domain/senders";
 import { recordAudit } from "@/server/audit";
+import { checkRateLimit } from "@/server/security/rate-limit";
 import { demoFeaturesEnabled } from "@/server/env";
 import { isUuid } from "@/server/uuid";
 import { enServerText } from "@/i18n/locales/en-server-text";
@@ -23,6 +27,9 @@ import { enServerText } from "@/i18n/locales/en-server-text";
  */
 
 export type SenderResult = { ok: boolean; message: string };
+
+/** `senderId` is what the form attaches the application's papers to. */
+export type SenderApplicationResult = SenderResult & { senderId?: string };
 
 /** Alphanumeric sender IDs, the shape networks generally accept. */
 const schema = z.object({
@@ -42,7 +49,7 @@ const schema = z.object({
     .max(1000),
 });
 
-export async function applyForSenderAction(formData: FormData): Promise<SenderResult> {
+export async function applyForSenderAction(formData: FormData): Promise<SenderApplicationResult> {
   const auth = await authorize("sender.apply");
   if (!auth.ok) return { ok: false, message: auth.error.message };
 
@@ -55,41 +62,76 @@ export async function applyForSenderAction(formData: FormData): Promise<SenderRe
   }
 
   const value = parsed.data.value.toUpperCase();
-
-  try {
-    await db.transaction(async (tx) => {
-      await tx.insert(senderIdentities).values({
-        organizationId: auth.ctx.org.organizationId,
-        value,
-        // Always PENDING. A customer cannot approve their own sender.
-        status: "PENDING",
-        supportsInboundReplies: false,
-        evidenceNote: parsed.data.evidenceNote,
-      });
-
-      await recordAudit(
-        {
-          action: "sender.applied",
-          organizationId: auth.ctx.org.organizationId,
-          actorUserId: auth.ctx.user.id,
-          objectType: "sender_identity",
-          metadata: { sender: value },
-        },
-        tx,
-      );
-    });
-  } catch (err) {
-    if (isUniqueViolation(err)) {
-      return { ok: false, message: enServerText.alreadyApplied(value) };
-    }
-    throw err;
-  }
+  const senderId = await applyForSender({
+    organizationId: auth.ctx.org.organizationId,
+    userId: auth.ctx.user.id,
+    value,
+    evidenceNote: parsed.data.evidenceNote,
+  });
+  if (!senderId) return { ok: false, message: enServerText.alreadyApplied(value) };
 
   revalidatePath("/app/settings/senders");
-  return {
-    ok: true,
-    message: enServerText.senderSubmitted(value),
-  };
+  return { ok: true, message: enServerText.senderSubmitted(value), senderId };
+}
+
+/**
+ * Attaches one paper to an application that is waiting for review.
+ *
+ * One file per request: a letter, a certificate and two IDs together would
+ * pass the 4.5 MB a request may be on Vercel.
+ */
+export async function attachSenderDocumentAction(formData: FormData): Promise<SenderResult> {
+  const auth = await authorize("sender.apply");
+  if (!auth.ok) return { ok: false, message: auth.error.message };
+  const { organizationId } = auth.ctx.org;
+
+  const limit = await checkRateLimit("document", organizationId);
+  if (!limit.allowed) return { ok: false, message: limit.message };
+
+  const parsed = z
+    .object({ senderId: z.string().uuid(), kind: z.enum(SENDER_DOCUMENT_KINDS) })
+    .safeParse({ senderId: formData.get("senderId"), kind: formData.get("kind") });
+  const file = formData.get("file");
+  if (!parsed.success || !(file instanceof File) || file.size === 0) {
+    return { ok: false, message: enServerText.chooseDocument };
+  }
+
+  const { maxUploadBytes } = await getEffectiveConfig();
+  if (file.size > maxUploadBytes) {
+    return {
+      ok: false,
+      message: enServerText.uploadTooLarge(String(Math.round(maxUploadBytes / 1024 / 1024))),
+    };
+  }
+
+  const outcome = await attachSenderDocument({
+    organizationId,
+    userId: auth.ctx.user.id,
+    ...parsed.data,
+    filename: file.name,
+    bytes: Buffer.from(await file.arrayBuffer()),
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/app/settings/senders");
+  return { ok: true, message: enServerText.documentAttached };
+}
+
+/** Takes a paper off an application that is still waiting for review. */
+export async function removeSenderDocumentAction(documentId: string): Promise<SenderResult> {
+  const auth = await authorize("sender.apply");
+  if (!auth.ok) return { ok: false, message: auth.error.message };
+  if (!isUuid(documentId)) return { ok: false, message: enServerText.documentGone };
+
+  const outcome = await removeSenderDocument({
+    organizationId: auth.ctx.org.organizationId,
+    userId: auth.ctx.user.id,
+    documentId,
+  });
+  if (!outcome.ok) return outcome;
+
+  revalidatePath("/app/settings/senders");
+  return { ok: true, message: enServerText.documentRemoved };
 }
 
 /**

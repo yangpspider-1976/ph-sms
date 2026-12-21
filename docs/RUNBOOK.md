@@ -97,6 +97,21 @@ as debt and sending is frozen.
 3. Lift the freeze at `/admin/credits`. **The debt is not cleared by this** — a
    later top-up pays it down before adding credit.
 
+## Sender ID applications and their papers
+
+1. `/admin/senders` lists the waiting applications, the papers attached to each
+   and what is still needed. Open the papers from there. Every opening is
+   recorded.
+2. The files come from customers and are **not checked for viruses**. Each one is
+   a PDF, JPG or PNG and opens in the browser.
+3. To pass papers on to the networks, save them from the browser, and delete that
+   copy once they are sent. A saved copy is outside the platform's deletion.
+4. A name can be approved with papers missing, because they may have arrived
+   another way. The audit log records which were missing.
+5. **Decide every application.** The papers are deleted 90 days after the
+   decision (Admin → Settings, *Sender documents kept after the decision*). The
+   papers of an application nobody decides are kept.
+
 ## Backup and restore
 
 **Rehearsed** with `npm run rehearse-restore`, which reproduces the hazard on
@@ -170,7 +185,8 @@ makes every stored opt-out stop matching, silently.
    and increment `SUPPRESSION_HMAC_KEY_VERSION`.
 2. Deploy. Nothing breaks: lookups check both keys while both are set, and
    `/api/health?full=1` reports `key_rotation: in progress`.
-3. `npm run rotate-keys`. Safe to re-run and safe to interrupt.
+3. `npm run rotate-keys`. Safe to re-run and safe to interrupt. It also
+   re-encrypts the papers attached to sender IDs, one file at a time.
 4. When it reports nothing left, remove the `*_PREVIOUS` values and deploy.
 5. Re-export the opt-out journal — the old export is keyed to the old key.
 

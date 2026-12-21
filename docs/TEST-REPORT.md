@@ -1,10 +1,13 @@
 # Test report
 
-Updated 2026-12-17 (Asia/Manila), based on actual local runs with fresh test
-databases. On 2026-12-17 every check below was run again after the Bliply
-adapter, the SMPP relay and the sending-rule changes were added (BLIPLY-01 in
-[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)). Before that, every check was run after the work-request gaps were closed
-(WR-01 to WR-05 and REV-07 in [FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md)),
+Updated 2026-12-21 (Asia/Manila), based on actual local runs with fresh test
+databases. On 2026-12-21 every check below was run again after three changes: the
+counts on the Campaigns list (UI-02), early delivery receipts (BLIPLY-03) and
+documents on sender ID applications (WR-06), all described in
+[FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md). On 2026-12-17 they were run
+after the Bliply adapter, the SMPP relay and the sending-rule changes were added
+(BLIPLY-01). Before that, every check was run after the work-request gaps were
+closed (WR-01 to WR-05 and REV-07),
 with migrations 0007 to 0009 applied; the message-counter fix (UI-01) was also
 verified on its own. On 2026-11-23 they were run after packages with known security problems were updated, Next.js
 16.3.5 to 16.4.6 among them (see the dependency scan in
@@ -14,12 +17,12 @@ runs followed the review fixes of 2026-11-19 (see
 
 | Check | Result |
 |---|---|
-| Unit/integration suite (`npm test`) | **518 passed**, 40 files (the relay tests passed 5 runs in a row on their own) |
-| Browser suite (`npm run e2e`) | **85 passed**, 11 specs, Chromium, real PostgreSQL and mock worker |
+| Unit/integration suite (`npm test`) | **542 passed**, 42 files |
+| Browser suite (`npm run e2e`) | **89 passed**, 12 specs, Chromium, real PostgreSQL and mock worker |
 | Production build | **Passed**, executed by the Playwright web-server setup before the successful browser run |
 | TypeScript (`npm run typecheck`) | **Passed** |
 | Patch whitespace (`git diff --check`) | **Passed** |
-| Migrations | `0007_operational_controls`, `0008_campaign_drafts_and_review` and `0009_abuse_complaints` applied to fresh test databases; all three only add columns or tables, so the previous release still runs against them |
+| Migrations | `0007_operational_controls`, `0008_campaign_drafts_and_review`, `0009_abuse_complaints` and `0010_sender_documents` applied to fresh test databases; all four only add types, columns or tables, so the previous release still runs against them |
 
 ## Environment and boundaries
 
@@ -30,6 +33,25 @@ or live provider was exercised. Browser tests build and serve the production
 Next.js app with MOCK adapters and run a separate dispatch worker.
 
 ## New behavior verified
+
+Added 2026-12-21:
+
+- Documents on a sender ID application: what a file is comes from its own first
+  bytes, not its name. A wrong type, an empty file, a file over 4 MiB and an
+  eleventh file are refused; exactly 4 MiB goes through the browser. Files are
+  stored encrypted and come back unchanged.
+- Only the business's Owner and Organization Admins and a platform admin can open
+  a file: a Viewer gets 403, another organization 404 and a signed-out visitor
+  401. Adding and removing stop at the decision, and files sent at the same
+  moment cannot pass the limit of ten. The organization checks, the check that
+  the application is still waiting and the lock were each taken out once, and a
+  test failed each time.
+- Key rotation and the 90-day deletion cover the files. A rejected name can be
+  applied for again and keeps its files. The page passes the accessibility scan,
+  and the form is checked in Korean.
+- The Campaigns list shows each campaign's own accepted and delivered counts.
+- A delivery receipt that arrives before our own result is saved is applied
+  afterwards, once, with the refund when the message was refused.
 
 Added 2026-12-17, for Bliply:
 
@@ -82,9 +104,10 @@ Earlier:
 
 ## Browser coverage
 
-The 11 specs cover accessibility, bulk inquiries, signup-to-send, exports,
+The 12 specs cover accessibility, bulk inquiries, signup-to-send, exports,
 contact groups, localization, the newly completed features, responsive layout,
-scheduling/cancellation, templates and the supplied testing guide (plus the
+scheduling/cancellation, sender ID documents, templates and the supplied testing
+guide (plus the
 suite's global setup/teardown are separate support files). Accessibility checks
 cover the new Reports, Pricing, Emails and Health pages. Phone/tablet checks
 assert no horizontal document overflow. Scheduling is checked with browser
@@ -92,7 +115,7 @@ zones Asia/Seoul and America/Los_Angeles while input remains Manila time.
 
 Initial browser failures exposed ambiguous old Message/Pipeline selectors and
 an outdated case-sensitive inquiry-confirmation assertion; those tests were
-updated to the new controls/wording. The final complete rerun passed all 85.
+updated to the new controls/wording. The latest complete run passed all 89.
 
 ## What this does not prove
 

@@ -175,6 +175,7 @@ export default async function AdminSettingsPage() {
             <DetailRow label={t.admin.settings.rowAuditEvents} value={t.adminExtra.days(config.auditRetentionDays)} />
             <DetailRow label={t.admin.settings.rowContacts} value={t.adminExtra.days(config.contactRetentionDays)} />
             <DetailRow label={t.admin.settings.rowSuppression} value={t.adminExtra.days(config.suppressionRetentionDays)} />
+            <DetailRow label={t.admin.settings.rowSenderDocuments} value={t.adminExtra.days(config.senderDocumentRetentionDays)} />
           </dl>
           <p className="mt-3 text-[12px] text-muted">
             {t.adminExtra.retentionRun("npm run retention")}

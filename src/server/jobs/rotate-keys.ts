@@ -8,6 +8,7 @@ import {
   importRows,
   messageItems,
   quotes,
+  senderDocuments,
   suppressions,
   users,
 } from "@/server/db/schema";
@@ -15,7 +16,9 @@ import { env } from "@/server/env";
 import {
   currentKeyVersion,
   decrypt,
+  decryptBytes,
   encrypt,
+  encryptBytes,
   numberHash,
   rotationInProgress,
 } from "@/server/security/crypto";
@@ -49,6 +52,7 @@ type RotationSummary = {
   importRows: number;
   quotes: number;
   verifiedMobiles: number;
+  senderDocuments: number;
 };
 
 const BATCH = 500;
@@ -245,6 +249,29 @@ async function rotateQuotes(): Promise<number> {
   return moved;
 }
 
+/**
+ * Papers attached to sender IDs. Taken one at a time: each can be several MB,
+ * and a batch would hold them all in memory. A stored file never changes, so
+ * the only thing that can happen meanwhile is its removal.
+ */
+async function rotateSenderDocuments(): Promise<number> {
+  let moved = 0;
+  const ids = await db.select({ id: senderDocuments.id }).from(senderDocuments);
+  for (const { id } of ids) {
+    const [row] = await db
+      .select({ content: senderDocuments.contentEncrypted })
+      .from(senderDocuments)
+      .where(eq(senderDocuments.id, id));
+    if (!row) continue;
+    await db
+      .update(senderDocuments)
+      .set({ contentEncrypted: encryptBytes(decryptBytes(row.content)) })
+      .where(eq(senderDocuments.id, id));
+    moved += 1;
+  }
+  return moved;
+}
+
 export async function rotateKeys(): Promise<RotationSummary> {
   // Suppressions FIRST. They carry no plain number, so they are re-keyed by
   // finding the same number elsewhere — which only works while those other
@@ -269,6 +296,7 @@ export async function rotateKeys(): Promise<RotationSummary> {
     importRows: await rotateImportRows(),
     quotes: await rotateQuotes(),
     verifiedMobiles: await rotateVerifiedMobiles(),
+    senderDocuments: await rotateSenderDocuments(),
   };
 }
 

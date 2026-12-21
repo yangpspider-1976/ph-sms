@@ -207,6 +207,8 @@ export const enServerText = {
     mfa: "two-factor attempts",
     signup: "registrations",
     upload: "file uploads",
+    document: "document uploads",
+    documentView: "documents opened",
     preview: "previews",
     quote: "price checks",
     testSend: "test sends",
@@ -385,6 +387,15 @@ export const enServerText = {
   alreadyApplied: (value: string) => `You have already applied for ${value}.`,
   notInThisMode: "Not available in this mode.",
   senderNotAwaiting: "That sender is not awaiting review.",
+
+  // The papers attached to a sender ID application.
+  chooseDocument: "Choose a file to attach.",
+  documentWrongType: "Attach a PDF, JPG or PNG file.",
+  tooManyDocuments: (limit: string) => `An application can hold at most ${limit} files.`,
+  documentsLocked: "Documents can only be changed while the application is waiting for review.",
+  documentGone: "That document is no longer there.",
+  documentAttached: "Attached.",
+  documentRemoved: "Removed.",
 
   // Templates, support requests and the bulk quote form.
   giveTemplateName: "Give the template a name.",

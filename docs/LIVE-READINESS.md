@@ -45,7 +45,9 @@ are still open with Bliply.
 - [ ] Rate limits, timeouts, retry guidance, maintenance windows — window and
       throttling answered. Open: the agreed messages per second
 - [ ] Sender-identity registration rules and lead times — a sender name per
-      client is possible. Open: whether one account can hold many
+      client is possible, and each needs an authorization letter, SEC or DTI
+      papers and the signatory's IDs, which businesses attach to their
+      application. Open: whether one account can hold many
 - [x] Permitted content and compliance requirements — promotions 7 AM–9 PM
       only (enforced); one-time codes need a separate account
 - [ ] Support and incident escalation contacts
@@ -87,6 +89,9 @@ with plausible text.
 - [ ] The processing basis relied on, and the notice given at collection
 - [ ] **Retention periods.** The current windows are provisional development
       values
+- [ ] **Valid IDs.** A business attaches the signatory's IDs when it applies for a
+      sender name. Approve collecting them, the wording on that form, who may
+      open them, and the provisional 90 days they are kept after the decision
 - [ ] Opt-out handling requirements, and whether an inbound reply route is needed
 - [ ] Consent requirements for promotional messaging, aligned with the partner's
       carrier requirements
@@ -154,6 +159,9 @@ Known gaps in the build itself:
       total. The cap is justified; encryption dominates
 - [ ] Decide whether imports at the cap should move to the worker. 1.26 s is
       acceptable synchronously but would not stay so if the cap were raised
+- [ ] Decide whether the papers attached to sender names need a virus scan. Only
+      a PDF, JPG or PNG is accepted, judged by its content, but nothing scans
+      the files, and the reviewer's page says so
 
 ## What LIVE changes automatically
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { downloadRefused } from "./download-response";
+import { downloadRefused, showDocument } from "./download-response";
 import { en } from "@/i18n/locales/en";
 import { ko } from "@/i18n/locales/ko";
 
@@ -69,5 +69,25 @@ describe("a refused download", () => {
       fallback: "/app/dashboard",
     });
     expect(await response.text()).toContain('href="/app/dashboard"');
+  });
+});
+
+describe("an attached paper", () => {
+  const show = (contentType: string) =>
+    showDocument({ filename: "brand-signatory-id.png", contentType, content: Buffer.from("bytes") });
+
+  it("opens in the browser and is not kept by it", async () => {
+    const response = show("image/png");
+    expect(response.headers.get("content-type")).toBe("image/png");
+    expect(response.headers.get("content-disposition")).toBe(
+      'inline; filename="brand-signatory-id.png"',
+    );
+    expect(response.headers.get("cache-control")).toBe("private, no-store, max-age=0");
+    expect(await response.text()).toBe("bytes");
+  });
+
+  it("is sandboxed when it is an image; Chrome will not show a PDF that is", () => {
+    expect(show("image/png").headers.get("content-security-policy")).toContain("sandbox");
+    expect(show("application/pdf").headers.get("content-security-policy")).toBeNull();
   });
 });

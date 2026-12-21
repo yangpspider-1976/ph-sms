@@ -11,6 +11,7 @@ import { relations, sql } from "drizzle-orm";
 import {
   bigint,
   boolean,
+  customType,
   index,
   integer,
   jsonb,
@@ -27,6 +28,8 @@ import {
 const now = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const updated = () =>
   timestamp("updated_at", { withTimezone: true }).notNull().defaultNow();
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /* -------------------------------------------------------------------------- */
 /* Enums                                                                      */
@@ -55,6 +58,14 @@ export const senderStatus = pgEnum("sender_status", [
   "APPROVED",
   "REJECTED",
   "REVOKED",
+]);
+
+/** The papers the networks ask for with a sender name (sender-document-rules.ts). */
+export const senderDocumentKind = pgEnum("sender_document_kind", [
+  "AUTHORIZATION_LETTER",
+  "BUSINESS_REGISTRATION",
+  "GENERAL_INFORMATION_SHEET",
+  "SIGNATORY_ID",
 ]);
 
 export const suppressionScope = pgEnum("suppression_scope", ["ORGANIZATION", "PLATFORM"]);
@@ -338,6 +349,38 @@ export const senderIdentities = pgTable(
   (t) => [
     uniqueIndex("sender_identities_org_value_key").on(t.organizationId, t.value),
     index("sender_identities_status_idx").on(t.status),
+  ],
+);
+
+/**
+ * Papers attached to a sender ID application.
+ *
+ * They include identity documents, so the file is encrypted and is only ever
+ * read by the one function that serves it: list queries take the other columns.
+ */
+export const senderDocuments = pgTable(
+  "sender_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    organizationId: uuid("organization_id")
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    senderIdentityId: uuid("sender_identity_id")
+      .notNull()
+      .references(() => senderIdentities.id, { onDelete: "cascade" }),
+    kind: senderDocumentKind("kind").notNull(),
+    /** As the customer named it, for them to recognise. Never used as a path or a header. */
+    filename: text("filename").notNull(),
+    /** Read from the file's own first bytes, never taken from the browser. */
+    contentType: text("content_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    contentEncrypted: bytea("content_encrypted").notNull(),
+    uploadedBy: uuid("uploaded_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: now(),
+  },
+  (t) => [
+    index("sender_documents_sender_idx").on(t.senderIdentityId),
+    index("sender_documents_org_idx").on(t.organizationId),
   ],
 );
 
@@ -1150,4 +1193,5 @@ export type MessageItem = typeof messageItems.$inferSelect;
 export type Quote = typeof quotes.$inferSelect;
 export type SenderIdentity = typeof senderIdentities.$inferSelect;
 export type OrgRole = (typeof orgRole.enumValues)[number];
+export type SenderDocumentKind = (typeof senderDocumentKind.enumValues)[number];
 export type AppMode = (typeof appMode.enumValues)[number];

@@ -135,9 +135,10 @@ which one they are in.
 - **Verification** — the review queue. Approving requires no reason; rejecting or
   suspending does, because a decision with no stated cause cannot be reviewed
   later.
-- **Sender IDs** — note the checkbox about inbound replies. Ticking it is what
-  would let the product tell recipients to reply STOP, so it is only ticked when
-  a route genuinely exists.
+- **Sender IDs** — each waiting application lists its papers and what is still
+  needed. Note the checkbox about inbound replies. Ticking it is what would let
+  the product tell recipients to reply STOP, so it is only ticked when a route
+  genuinely exists.
 - **Bulk inquiries** — the pipeline. Move one to *Contracted* and read the
   confirmation: *"No SMS was sent."* An inquiry is a CRM record; contracting one
   never queues a message.

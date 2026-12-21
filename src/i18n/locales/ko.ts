@@ -249,6 +249,7 @@ export const ko: Dictionary = {
       browse: "파일 찾기",
       change: "다른 파일 선택",
       or: "또는",
+      several: (n: number, names: string) => `파일 ${n}개: ${names}`,
     },
     notifications: {
       title: "알림",
@@ -300,8 +301,8 @@ export const ko: Dictionary = {
       intentHint: "누가 메시지를 받으며, 수신에 어떻게 동의했는지 알려주세요.",
       submit: "심사 요청",
       submitting: "제출 중…",
-      noIdScans:
-        "개인 신분증 사본은 요청하지 않습니다. 사업자 등록 정보는 조직 인증에만 사용됩니다.",
+      idScans:
+        "계정을 만드는 데 개인 신분증은 필요하지 않으며, 사업자 등록 정보는 조직 인증에만 사용됩니다. 이후 발신자 ID를 신청할 때는 통신사가 요구하는 사업자 서류와 서명자의 신분증도 필요합니다.",
     },
     demoLogins: {
       title: "데모 계정",
@@ -806,6 +807,7 @@ export const ko: Dictionary = {
       notSubmitted: "제출하지 못했습니다",
       apply: "심사 신청",
       applying: "제출하는 중…",
+      applyAgain: "같은 이름으로 다시 신청할 수 있습니다.",
       demoApproveNote: (value: string) =>
         `데모 모드: 심사를 기다리지 않고 ${value}을(를) 직접 승인합니다.`,
       demoApprove: "승인 (데모)",
@@ -1262,7 +1264,7 @@ export const ko: Dictionary = {
       "등록된 사업자 정보로 계정을 만드세요. 발송 전에 심사를 거치며, 이 절차가 플랫폼을 모두에게 쓸모 있게 유지합니다.",
     step2Title: "발신자 ID 승인받기",
     step2Body:
-      "발신자 ID는 수신자에게 보이는 이름입니다. 사업자 정보와 일치해야 하며, 승인은 직접 설정하는 것이 아니라 플랫폼이 결정합니다.",
+      "발신자 ID는 수신자에게 보이는 이름입니다. 사업자 정보와 일치해야 하며, 승인은 직접 설정하는 것이 아니라 플랫폼이 결정합니다. 통신사가 요구하는 위임장, SEC 또는 DTI 등록증, 서명자의 신분증을 미리 준비하세요.",
     step3Title: "수신자 추가하기",
     step3Body:
       "번호를 붙여넣거나 CSV를 업로드하거나 저장된 그룹을 선택하세요. 가격이 표시되기 전에 번호 정규화, 중복 제거, 수신 거부 제외가 이루어집니다.",
@@ -1684,6 +1686,7 @@ export const ko: Dictionary = {
       rowAuditEvents: "감사 기록",
       rowContacts: "연락처",
       rowSuppression: "수신 거부",
+      rowSenderDocuments: "발신자 ID 서류(결정 후)",
       beforeLiveTitle: "정식 운영 전환 전 확인 사항",
       beforeLiveItems: {
         partnerSchemas: "제휴사 요청·응답·오류 스키마와 샘플 페이로드",
@@ -1718,6 +1721,7 @@ export const ko: Dictionary = {
         auditRetentionDays: "감사 로그 보관 기간(일)",
         contactRetentionDays: "연락처 보관 기간(일)",
         suppressionRetentionDays: "수신 거부 보관 기간(일)",
+        senderDocumentRetentionDays: "결정 후 발신자 ID 서류 보관 기간(일)",
         maxDispatchAttempts: "포기 전 발송 시도 횟수",
         providerMessagesPerSecond: "공급업체 초당 발송 요청 수 (전체 조직 공유)",
         promotionalSendStartHour: "광고성 발송 시작 시각 (필리핀 시간)",
@@ -1965,8 +1969,48 @@ export const ko: Dictionary = {
     reasonWhy: "이 결정을 내린 이유",
     reasonOptionalPlaceholder: "기록과 함께 보관되는 선택 메모",
     recordFor: (name: string) => `${name} 결정 기록`,
-    noIdScansNote:
-      "개인 신분증 사본은 수집하지 않습니다. 인증은 제출된 사업자 등록 정보를 기준으로 합니다.",
+    idScansNote:
+      "이 단계에서는 개인 신분증을 수집하지 않습니다. 인증은 제출된 사업자 등록 정보를 기준으로 하며, 신분증은 발신자 ID 신청에만 첨부됩니다.",
+  },
+
+  senderDocuments: {
+    title: "서류",
+    count: (n: number) => `서류 ${n}건`,
+    intro: (mib: number) =>
+      `통신사는 발신자 이름을 등록하기 전에 다음 서류를 요구합니다. 먼저 신청한 뒤 심사를 기다리는 동안 추가해도 됩니다. PDF, JPG, PNG 파일을 개당 최대 ${mib}MiB까지 첨부할 수 있으며, 항목마다 여러 파일을 선택할 수 있습니다.`,
+    handling: (days: number) =>
+      `파일은 암호화하여 보관합니다. 귀사의 소유자와 관리자, 그리고 플랫폼 심사 담당자만 열 수 있으며, 결정 후 ${days}일이 지나면 삭제됩니다.`,
+    demoTitle: "데모 사이트입니다. 샘플 파일만 첨부하세요",
+    demoBody:
+      "데모 계정으로 로그인하면 누구나 첨부한 파일을 열 수 있습니다. 실제 서류나 신분증은 첨부하지 마세요.",
+    kinds: {
+      AUTHORIZATION_LETTER: "위임장(LOA)",
+      BUSINESS_REGISTRATION: "SEC 또는 DTI 등록증",
+      GENERAL_INFORMATION_SHEET: "기업 일반정보서(GIS)",
+      SIGNATORY_ID: "서명자의 유효한 신분증",
+    },
+    hints: {
+      AUTHORIZATION_LETTER:
+        "사업체를 대표해 서명할 수 있는 사람이 서명하고, 신청하는 발신자 이름이 적혀 있어야 합니다.",
+      BUSINESS_REGISTRATION: "SEC 등록증(Certificate of Registration) 또는 DTI 등록증입니다.",
+      GENERAL_INFORMATION_SHEET:
+        "가장 최근 서류의 인증 사본(certified true copy)입니다. DTI 등록증이 있으면 필요하지 않습니다.",
+      SIGNATORY_ID: "위임장에 서명한 사람의 정부 발급 신분증입니다.",
+    },
+    notAttached: "첨부되지 않음",
+    gisNotAttached: "첨부되지 않음. DTI 등록증이 있으면 필요하지 않습니다.",
+    stillNeeded: (kinds: string) => `아직 필요한 서류: ${kinds}`,
+    addFile: "파일 추가",
+    addFileTo: (kind: string) => `파일 추가: ${kind}`,
+    removeFile: (name: string) => `${name} 제거`,
+    opensNewTab: "(새 탭에서 열림)",
+    removing: "제거하는 중…",
+    attaching: (n: number, total: number) =>
+      total === 1 ? "첨부하는 중…" : `파일 첨부하는 중 (${n}/${total})…`,
+    someNotAttached: "일부 파일을 첨부하지 못했습니다",
+    addAgain: "신청은 접수되었습니다. 아래 목록에서 이 파일을 추가하세요.",
+    notRemoved: "제거하지 못했습니다",
+    notScanned: "첨부 파일은 바이러스 검사를 거치지 않습니다.",
   },
 
   roles: {
@@ -2266,6 +2310,8 @@ export const ko: Dictionary = {
       mfa: "2단계 인증 시도",
       signup: "가입 신청",
       upload: "파일 업로드",
+      document: "서류 첨부",
+      documentView: "서류 열람",
       preview: "미리보기",
       quote: "요금 확인",
       testSend: "테스트 발송",
@@ -2427,6 +2473,14 @@ export const ko: Dictionary = {
     alreadyApplied: (value: string) => `발신자 ID ${value}은(는) 이미 신청했습니다.`,
     notInThisMode: "이 모드에서는 사용할 수 없습니다.",
     senderNotAwaiting: "검토를 기다리는 발신자 ID가 아닙니다.",
+
+    chooseDocument: "첨부할 파일을 선택하세요.",
+    documentWrongType: "PDF, JPG 또는 PNG 파일을 첨부하세요.",
+    tooManyDocuments: (limit: string) => `신청 한 건에는 파일을 최대 ${limit}개까지 첨부할 수 있습니다.`,
+    documentsLocked: "서류는 심사를 기다리는 동안에만 변경할 수 있습니다.",
+    documentGone: "더 이상 없는 서류입니다.",
+    documentAttached: "첨부되었습니다.",
+    documentRemoved: "제거되었습니다.",
 
     giveTemplateName: "템플릿 이름을 입력하세요.",
     writeTheMessage: "메시지를 작성하세요.",

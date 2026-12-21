@@ -50,6 +50,8 @@ export const configSchema = z.object({
   auditRetentionDays: z.number().int().positive(),
   contactRetentionDays: z.number().int().positive(),
   suppressionRetentionDays: z.number().int().positive(),
+  /** Counted from the decision on the sender ID the papers were attached for. */
+  senderDocumentRetentionDays: z.number().int().positive(),
 
   /** Dispatch */
   dispatchLeaseSeconds: z.number().int().positive(),
@@ -106,6 +108,7 @@ export const MOCK_DEFAULTS: AppConfig = {
   auditRetentionDays: 90,
   contactRetentionDays: 730,
   suppressionRetentionDays: 3650,
+  senderDocumentRetentionDays: 90,
 
   dispatchLeaseSeconds: 60,
   maxDispatchAttempts: 5,

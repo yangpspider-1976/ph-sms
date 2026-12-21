@@ -3,6 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/server/db";
 import { organizations, senderIdentities } from "@/server/db/schema";
 import { requirePlatformAdmin } from "@/server/auth/context";
+import { listSenderDocuments, type SenderDocument } from "@/server/domain/sender-documents";
 import {
   Card,
   CardHeader,
@@ -14,7 +15,9 @@ import {
   type Tone,
 } from "@/components/ui";
 import { IconTag } from "@/components/icons";
+import { SenderDocumentLink, SenderDocumentList } from "@/components/sender-document-list";
 import { SenderDecision } from "./decision-form";
+import type { Dictionary } from "@/i18n/dictionaries";
 import { getDictionary, getI18n } from "@/i18n/server";
 import { formatDateTime } from "@/i18n/format";
 import { localizeServerText } from "@/i18n/server-text";
@@ -25,6 +28,8 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 export const dynamic = "force-dynamic";
 
+const DOCUMENTS = "/admin/senders/documents";
+
 const TONE: Record<string, Tone> = {
   DRAFT: "neutral",
   PENDING: "warning",
@@ -32,6 +37,27 @@ const TONE: Record<string, Tone> = {
   REJECTED: "neutral",
   REVOKED: "danger",
 };
+
+/**
+ * The papers of a sender already decided, which are still needed to register
+ * the name with the networks. Folded into the row, so the table keeps its width.
+ */
+function DecidedDocuments({ documents, t }: { documents: SenderDocument[]; t: Dictionary }) {
+  if (documents.length === 0) return null;
+  return (
+    <details className="whitespace-normal text-[13px] font-normal text-muted">
+      <summary className="cursor-pointer py-1">{t.senderDocuments.count(documents.length)}</summary>
+      <ul className="space-y-1">
+        {documents.map((document) => (
+          <li key={document.id}>
+            {t.senderDocuments.kinds[document.kind]}:{" "}
+            <SenderDocumentLink document={document} base={DOCUMENTS} t={t} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
 
 export default async function SendersPage() {
   const { t, locale } = await getI18n();
@@ -52,11 +78,13 @@ export default async function SendersPage() {
     })
     .from(senderIdentities)
     .innerJoin(organizations, eq(organizations.id, senderIdentities.organizationId))
-    .orderBy(desc(senderIdentities.createdAt))
+    // Waiting ones first, so that none falls outside the limit unseen.
+    .orderBy(desc(eq(senderIdentities.status, "PENDING")), desc(senderIdentities.createdAt))
     .limit(50);
 
   const pending = rows.filter((r) => r.status === "PENDING");
   const decided = rows.filter((r) => r.status !== "PENDING");
+  const documents = await listSenderDocuments({ senderIds: rows.map((r) => r.id) });
 
   return (
     <>
@@ -72,7 +100,10 @@ export default async function SendersPage() {
       </div>
 
       <Card>
-        <CardHeader title={t.adminExtra.awaitingReviewCount(pending.length)} />
+        <CardHeader
+          title={t.adminExtra.awaitingReviewCount(pending.length)}
+          description={pending.length > 0 ? t.senderDocuments.notScanned : undefined}
+        />
         {pending.length === 0 ? (
           <EmptyState
             title={t.admin.senders.emptyQueueTitle}
@@ -101,6 +132,17 @@ export default async function SendersPage() {
                     {sender.evidenceNote}
                   </p>
                 ) : null}
+
+                <div className="mt-4">
+                  <SenderDocumentList
+                    sender={sender.value}
+                    documents={documents.get(sender.id) ?? []}
+                    waiting
+                    base={DOCUMENTS}
+                    t={t}
+                    locale={locale}
+                  />
+                </div>
 
                 <div className="mt-4">
                   <SenderDecision senderId={sender.id} value={sender.value} />
@@ -134,7 +176,10 @@ export default async function SendersPage() {
             <tbody>
               {decided.map((sender) => (
                 <tr key={sender.id}>
-                  <td>{sender.value}</td>
+                  <td>
+                    {sender.value}
+                    <DecidedDocuments documents={documents.get(sender.id) ?? []} t={t} />
+                  </td>
                   <td className="cell-title text-muted" title={sender.organizationName}>
                     {sender.organizationName}
                   </td>

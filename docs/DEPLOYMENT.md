@@ -140,7 +140,8 @@ These are accepted for a demo. They are not acceptable for a live service.
   import cap is 4 MiB (the 10,000-row cap is usually reached first) and
   `serverActions.bodySizeLimit` in `next.config.ts` is raised to match — Next.js
   would otherwise stop at 1 MB. Anything larger needs uploads to go directly to
-  object storage.
+  object storage. The papers attached to a sender ID have the same limit per
+  file and are sent one file per request, so several together do not reach it.
 - **Hobby is for non-commercial use** under Vercel's terms.
 
 ## Stopping all sending

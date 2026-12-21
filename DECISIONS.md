@@ -168,6 +168,22 @@ per-client limit has to pass the header from its proxy.
 This was found by the browser tests, which log in many times from one machine with no proxy header
 and were locked out by it.
 
+**ID scans are taken in one place: with a sender ID application (2026-12-21).** The reviewed
+specification says not to collect them by default, and opening an account still needs none. The
+networks register a sender name only with an authorization letter, SEC or DTI papers and the
+signatory's IDs, so the application takes those. The sign-up page used to say that ID scans are
+not asked for; it now says where they are. The files are encrypted, opened only by the business's
+Owner and Organization Admins and by platform admins, each time on record, and deleted 90 days
+after the decision. That period is provisional, like every other one here.
+
+**The papers can be attached, not demanded.** A business can apply first and add them while the
+application waits, and the reviewer sees what is still needed. The reviewer can also approve
+without them, because papers may arrive by email; the audit log then names what was missing.
+
+**A rejected sender ID can be applied for again.** The name used to stay blocked for that business
+for good, so a reviewer who asked for a better letter could never get one. A revoked name stays
+revoked.
+
 ## Localization
 
 **A dictionary is a typed object, not a key lookup.** `en.ts` is the source; every other locale is

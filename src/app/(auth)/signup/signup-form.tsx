@@ -95,7 +95,7 @@ export function SignupForm() {
         <Input id="expectedMonthlyMessages" name="expectedMonthlyMessages" type="number" min={1} max={2147483647} required />
       </Field>
 
-      <p className="text-[12.5px] text-muted">{t.auth.signup.noIdScans}</p>
+      <p className="text-[12.5px] text-muted">{t.auth.signup.idScans}</p>
 
       <Button type="submit" size="lg" className="w-full" disabled={pending}>
         {pending ? t.auth.signup.submitting : t.auth.signup.submit}

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { requireOrgContext } from "@/server/auth/context";
+import { getEffectiveConfig } from "@/server/domain/app-config";
+import { listSenderDocuments } from "@/server/domain/sender-documents";
 import { listSenders } from "@/server/domain/senders";
 import { demoFeaturesEnabled } from "@/server/env";
 import {
@@ -12,6 +14,7 @@ import {
   type Tone,
 } from "@/components/ui";
 import { IconTag } from "@/components/icons";
+import { ApplicationDocuments } from "./application-documents";
 import { SenderApplicationForm } from "./application-form";
 import { DemoApproveButton } from "./demo-approve-button";
 import { getDictionary, getI18n } from "@/i18n/server";
@@ -37,7 +40,14 @@ export default async function SenderIdentitiesPage() {
   const { t, locale } = await getI18n();
 
   const ctx = await requireOrgContext();
-  const rows = await listSenders(ctx.org.organizationId);
+  const { organizationId } = ctx.org;
+  // The papers include IDs, so only the people who can apply see them.
+  const canApply = ctx.can("sender.apply");
+  const [rows, documents, config] = await Promise.all([
+    listSenders(organizationId),
+    canApply ? listSenderDocuments({ organizationId }) : null,
+    getEffectiveConfig(),
+  ]);
   const approved = rows.filter((s) => s.status === "APPROVED");
 
   return (
@@ -57,9 +67,13 @@ export default async function SenderIdentitiesPage() {
         </div>
       ) : null}
 
-      {ctx.can("sender.apply") ? (
+      {canApply ? (
         <div className="mb-5">
-          <SenderApplicationForm />
+          <SenderApplicationForm
+            maxUploadBytes={config.maxUploadBytes}
+            retentionDays={config.senderDocumentRetentionDays}
+            demo={demoFeaturesEnabled()}
+          />
         </div>
       ) : null}
 
@@ -106,10 +120,26 @@ export default async function SenderIdentitiesPage() {
                   <p className="mt-2 text-[13px] text-body">{localizeServerText(sender.decisionReason, t)}</p>
                 ) : null}
 
+                {sender.status === "REJECTED" && canApply ? (
+                  <p className="mt-2 text-[12.5px] text-muted">{t.settings.senders.applyAgain}</p>
+                ) : null}
+
                 {sender.status === "APPROVED" && !sender.supportsInboundReplies ? (
                   <p className="mt-2 text-[12.5px] text-muted">
                     {t.settings.senders.oneWayNote}
                   </p>
+                ) : null}
+
+                {documents && (sender.status === "PENDING" || documents.has(sender.id)) ? (
+                  <div className="mt-3">
+                    <ApplicationDocuments
+                      senderId={sender.id}
+                      sender={sender.value}
+                      documents={documents.get(sender.id) ?? []}
+                      waiting={sender.status === "PENDING"}
+                      maxUploadBytes={config.maxUploadBytes}
+                    />
+                  </div>
                 ) : null}
 
                 {sender.status === "PENDING" && demoFeaturesEnabled() ? (

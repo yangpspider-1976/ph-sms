@@ -26,6 +26,8 @@ export type LimitName =
   | "reset"
   | "signup"
   | "upload"
+  | "document"
+  | "document-view"
   | "preview"
   | "quote"
   | "test-send"
@@ -44,6 +46,10 @@ export const LIMITS: Record<LimitName, LimitRule> = {
   reset: { max: 5, windowSeconds: 900, description: enServerText.limitSubjects.login },
   signup: { max: 5, windowSeconds: 3600, description: enServerText.limitSubjects.signup },
   upload: { max: 20, windowSeconds: 3600, description: enServerText.limitSubjects.upload },
+  // Each file of a sender ID application is a request of its own, up to ten.
+  document: { max: 40, windowSeconds: 3600, description: enServerText.limitSubjects.document },
+  // Identity papers: enough to work through a review queue, not to copy them all.
+  "document-view": { max: 120, windowSeconds: 3600, description: enServerText.limitSubjects.documentView },
   preview: { max: 60, windowSeconds: 300, description: enServerText.limitSubjects.preview },
   quote: { max: 60, windowSeconds: 300, description: enServerText.limitSubjects.quote },
   // A test send costs real money and real delivery.

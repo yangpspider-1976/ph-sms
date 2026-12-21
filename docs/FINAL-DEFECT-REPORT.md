@@ -1,8 +1,9 @@
 # Final defect report — demo feature completion
 
-Updated 2026-11-17 (Asia/Manila). Scope: the requested remaining demo features and
-handover documents. This is an engineering report; client UAT sign-off remains
-open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
+Updated 2026-12-21 (Asia/Manila). Scope: the requested remaining demo features and
+handover documents, with later findings added as they were fixed. This is an
+engineering report; client UAT sign-off remains open. See
+[TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 
 ## Fixed in this change
 
@@ -35,6 +36,7 @@ open. See [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
 | WR-03 | Send SMS read an uploaded CSV differently from Contacts (REC-02) | The send flow uses the Contacts parser and column matching; quoted fields tested |
 | WR-04 | Retention did not cover contacts, drafts or resolved complaints (SEC-08) | The daily job also expires contacts after the contact retention period (730 days), drafts, resolved complaints and old quote recipient lists, using the admin's settings |
 | WR-05 | Smaller missing pieces | Saved drafts; password reset; expected messages per month at sign-up (AUTH-03) and on bulk inquiries; admin-editable credit packages and credit adjustments; abuse complaint handling; a delivery failure-rate alert; exponential retry backoff, so the guide's number ending 9003 now takes about 15 minutes to be rejected |
+| WR-06 | Found against the work request (administration controls: "Sender-ID status and supporting documents") and needed by the networks for every sender name: an application took only a short note | Added 2026-12-21. A business attaches the authorization letter, SEC or DTI papers, GIS and valid IDs when it applies or while the application waits; files are encrypted, opened by the reviewer in the browser, and deleted 90 days after the decision. A rejected name can now be applied for again; before, it was blocked for that business for good. The reviewer's page lists waiting applications first; it used to show the 50 newest names of any status, so one that waited long enough dropped out of sight, and its papers would never have been deleted. Tested, including who is refused |
 | BLIPLY-01 | Added 2026-12-17: Bliply sends only over SMPP, from one whitelisted IP; refuses emoji; limits promotions to 7 AM–9 PM; refuses some accepted messages later; loses receipts during disconnections | SMPP relay in `relay/` and `BliplySmsProvider` (`SMS_PROVIDER=bliply`); emoji refusal; promotional sending hours at quote and dispatch; automatic refund for a refused message; `provider_balance` alert; missing-receipt cutoff. Unit, relay and end-to-end tests against a fake SMSC. Deployment and first phone tests in [SMPP-RELAY.md](SMPP-RELAY.md) |
 | BLIPLY-03 | Found 2026-12-21: a receipt that arrived before our own send result was saved was set aside and never applied, because nothing ran the retry; run by hand, the retry lost that Bliply had refused the message, so the customer was not refunded | Every dispatch run ends with the retry and the worker repeats it every 10 minutes (the scheduled dispatch each time it runs); events are mapped again from their stored payload; tests for a receipt that beats the write, an early refusal and its single refund |
 | REV-07 | Found in review (2026-12-07): the public demo mail box had been narrowed to verification and invitation emails, hiding the inquiry update the testing guide checks (Test 11 step 4); a browser test opened an admin page before sign-in finished | The mail box hides only password-reset links, which must never be public; Test 11 step 4 is now an automated check; the test waits for sign-in |

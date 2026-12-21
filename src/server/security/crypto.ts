@@ -97,6 +97,45 @@ export function decrypt(payload: string): string {
   }
 }
 
+const BYTES_VERSION = 1;
+const IV_LEN = 12;
+const TAG_LEN = 16;
+
+/**
+ * AES-256-GCM for a file, kept as bytes: one version byte, the IV, the tag,
+ * then the ciphertext. `encrypt` would first need the file as text and then
+ * store it as text, nearly doubling its size.
+ */
+export function encryptBytes(plain: Buffer): Buffer {
+  const iv = randomBytes(IV_LEN);
+  const cipher = createCipheriv("aes-256-gcm", dataKey(), iv);
+  const ct = Buffer.concat([cipher.update(plain), cipher.final()]);
+  return Buffer.concat([Buffer.from([BYTES_VERSION]), iv, cipher.getAuthTag(), ct]);
+}
+
+/** Decrypts `encryptBytes`, with the same fallback to the previous key as `decrypt`. */
+export function decryptBytes(payload: Buffer): Buffer {
+  if (payload[0] !== BYTES_VERSION || payload.length < 1 + IV_LEN + TAG_LEN) {
+    throw new Error("Unsupported ciphertext format");
+  }
+  const iv = payload.subarray(1, 1 + IV_LEN);
+  const tag = payload.subarray(1 + IV_LEN, 1 + IV_LEN + TAG_LEN);
+  const ct = payload.subarray(1 + IV_LEN + TAG_LEN);
+  const open = (key: Buffer) => {
+    const decipher = createDecipheriv("aes-256-gcm", key, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]);
+  };
+
+  try {
+    return open(dataKey());
+  } catch (err) {
+    const previous = previousDataKey();
+    if (!previous) throw err;
+    return open(previous);
+  }
+}
+
 /** Keyed lookup value for a normalized number. Versioned for key rotation. */
 export function numberHash(normalized: string): string {
   return `${currentKeyVersion()}:${createHmac("sha256", hmacKey()).update(normalized).digest("base64url")}`;

@@ -23,7 +23,7 @@ How the pieces fit together, and why they are arranged this way.
                                      │ Drizzle
                     ┌────────────────▼─────────────────────────┐
                     │  PostgreSQL                              │
-                    │    31 tables. Also the job queue.        │
+                    │    40 tables. Also the job queue.        │
                     └────────────────▲─────────────────────────┘
                                      │ claim with FOR UPDATE SKIP LOCKED
                     ┌────────────────┴─────────────────────────┐
@@ -154,6 +154,11 @@ The hash is a keyed MAC, not a bare digest. A Philippine mobile number has about
 enumeration and would not be anonymisation. The key version is stored per row so
 keys can be rotated.
 
+The papers attached to a sender ID application include people's IDs, so the files
+are encrypted with the same key as the numbers. Lists read only the name, kind
+and size. One function decrypts a file, for one person allowed to open it, and
+records that in the audit log.
+
 ## Modes
 
 `APP_MODE` is read from the server environment and can never be set by a request.
@@ -165,7 +170,9 @@ page; `LIVE` excludes all of them and the actions behind them refuse to run.
 - **Exports are generated synchronously.** Fine at current limits; a large
   tenant would want them produced by the worker and fetched from object storage.
 - **The mail sink is a database table.** Real delivery is a separate integration.
-- **No object storage.** Uploaded CSVs are encrypted into a column. That is
-  reasonable at a 4 MiB cap and would not be at a larger one.
+- **No object storage.** Uploaded CSVs and the papers attached to sender IDs are
+  encrypted into columns. That is reasonable at a 4 MiB cap and would not be at a
+  larger one. An application holds at most ten files, and they are deleted 90
+  days after the decision, so the space used follows recent applications.
 - **Restoring a backup can resurrect deleted data.** The retention job cannot fix
   this; see [RUNBOOK.md](RUNBOOK.md).

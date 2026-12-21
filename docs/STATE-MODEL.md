@@ -148,6 +148,25 @@ Only `ACTIVE` organizations, with a verified user and an approved sender, can
 test or send. Every transition records the actor, the time and a reason;
 anything other than an approval **requires** a reason.
 
+## Sender ID status
+
+```
+  PENDING ──┬──▶ APPROVED
+     ▲      ├──▶ REVOKED
+     │      └──▶ REJECTED ──┐
+     └── applied for again ─┘
+```
+
+Only an admin decides (mock mode also has a demo shortcut), and only `APPROVED`
+can send. A send checks it again before each message.
+
+A rejected name can be applied for again. The same row returns to `PENDING` with
+its papers still attached and its dates started over, and the earlier reason
+moves to the audit log. A revoked name cannot be applied for again.
+
+The business can add and remove papers only while the application is `PENDING`,
+so what the reviewer decided on stays as they saw it.
+
 ## Payment status
 
 ```
