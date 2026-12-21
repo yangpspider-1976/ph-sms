@@ -114,8 +114,11 @@ mechanism at all. It is not a polite word for "failed".
   first stands; the second is quarantined for an operator rather than
   overwriting silently.
 - An event for an unknown reference is quarantined, not dropped — a receipt can
-  legitimately arrive before the submission response was stored, and
-  `retryQuarantined()` picks those up once the reference exists.
+  legitimately arrive before the submission response was stored.
+  `retryQuarantined()` applies those once the reference exists: at the end of
+  every dispatch run, and again in the worker's sweep every 10 minutes (or each
+  scheduled dispatch). It maps the event from its stored payload, so a refusal
+  that came early is still refunded.
 
 Nothing in this codebase marks a message delivered on its own initiative.
 

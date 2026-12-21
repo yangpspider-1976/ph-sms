@@ -7,13 +7,13 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { and, eq } from "drizzle-orm";
 import { closeDb, db, resetDb } from "@/test/db";
 import { createTenant, type Tenant } from "@/test/fixtures";
-import { ledgerEntries, messageItems, wallets } from "@/server/db/schema";
+import { ledgerEntries, messageItems, providerEvents, wallets } from "@/server/db/schema";
 import { resetEnvForTests } from "@/server/env";
 import { issueQuote } from "@/server/domain/quote";
 import { submitCampaign } from "@/server/domain/submit";
 import { healthReport } from "@/server/domain/health";
 import { dispatchCampaign, reconcileUnknown } from "@/server/jobs/dispatch";
-import { ingestDeliveryEvent } from "@/server/jobs/delivery";
+import { ingestDeliveryEvent, retryQuarantined } from "@/server/jobs/delivery";
 import { startFakeSmsc, type FakeSmsc } from "../../../relay/fake-smsc.ts";
 import { Relay } from "../../../relay/relay.ts";
 import { BliplySmsProvider, mapReceipt } from "./bliply";
@@ -30,6 +30,7 @@ const OK = "+639171110000";
 const REFUSED_NUMBER = "+639171110001";
 const NO_ANSWER = "+639171110002";
 const BALANCE = "+639171110007";
+const NO_RECEIPT = "+639171110099";
 
 const TOKEN = "relay-token-".padEnd(40, "x");
 const SECRET = "relay-signing-".padEnd(40, "y");
@@ -41,7 +42,6 @@ let platform: http.Server;
 let dir: string;
 let provider: BliplySmsProvider;
 let tenant: Tenant;
-const ingested: string[] = [];
 
 beforeAll(async () => {
   // The relay's receipts land here and go through the real ingestion path.
@@ -52,7 +52,6 @@ beforeAll(async () => {
       const headers: Record<string, string> = {};
       for (const [k, v] of Object.entries(req.headers)) if (typeof v === "string") headers[k] = v;
       const outcome = await ingestDeliveryEvent(body, headers, provider);
-      ingested.push(outcome.status);
       res.writeHead(outcome.status === "REJECTED" ? 401 : 200).end();
     });
   });
@@ -66,7 +65,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await resetDb();
-  ingested.length = 0;
   dir = mkdtempSync(join(tmpdir(), "bliply-test-"));
   smsc = await startFakeSmsc({ systemId: "acct", password: "pw" });
   relay = new Relay({
@@ -125,30 +123,50 @@ async function sendCampaign(numbers: string[], body = "Your order is ready for p
 const items = (campaignId: string) =>
   db.select().from(messageItems).where(eq(messageItems.campaignId, campaignId));
 
+/**
+ * The message once its receipt has taken effect. The fake SMSC answers within
+ * 20 ms, so the receipt can arrive before the send result is saved; the worker's
+ * sweep, repeated here, is what applies one that did.
+ */
+async function settled(campaignId: string) {
+  const end = Date.now() + 5_000;
+  for (;;) {
+    await retryQuarantined(provider);
+    const [item] = await items(campaignId);
+    if (item!.deliveryStatus !== "PENDING") return item!;
+    if (Date.now() > end) throw new Error("No receipt took effect");
+    await new Promise((r) => setTimeout(r, 20));
+  }
+}
+
+function signedReceipt(receipt: { reference: string; stat: string; err: string }) {
+  const body = JSON.stringify({ eventId: `${receipt.reference}:${receipt.stat}`, ...receipt });
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const signature = createHmac("sha256", SECRET).update(`${timestamp}.${body}`).digest("hex");
+  return { body, headers: { "x-relay-timestamp": timestamp, "x-relay-signature": `sha256=${signature}` } };
+}
+
 describe("Bliply through the relay", () => {
   it("sends, charges on acceptance and records delivery from the signed receipt", async () => {
     const { campaignId, summary } = await sendCampaign([OK]);
     expect(summary).toMatchObject({ accepted: 1, rejected: 0, unknown: 0 });
 
-    await until(() => ingested.length === 1);
-    const [item] = await items(campaignId);
+    const item = await settled(campaignId);
     expect(item).toMatchObject({ submissionStatus: "ACCEPTED", deliveryStatus: "DELIVERED", charged: true, errorCode: "DELIVRD:000" });
-    expect(item!.partnerReference).toMatch(/^[0-9a-f-]{36}$/);
+    expect(item.partnerReference).toMatch(/^[0-9a-f-]{36}$/);
     expect(smsc.submitted[0]!.destinationAddr).toBe("639171110000");
   });
 
   it("refunds a message Bliply refused after accepting it, and raises the balance alert", async () => {
     const { campaignId } = await sendCampaign([BALANCE]);
-    await until(() => ingested.length === 1);
-
-    const [item] = await items(campaignId);
+    const item = await settled(campaignId);
     expect(item).toMatchObject({ deliveryStatus: "UNDELIVERED", charged: false, errorCategory: "BALANCE", errorCode: "REJECTD:007" });
 
     const refunds = await db.select().from(ledgerEntries).where(and(
       eq(ledgerEntries.organizationId, tenant.organizationId), eq(ledgerEntries.type, "REFUND"),
     ));
     expect(refunds).toHaveLength(1);
-    expect(refunds[0]).toMatchObject({ amountCentavos: item!.costCentavos, campaignId });
+    expect(refunds[0]).toMatchObject({ amountCentavos: item.costCentavos, campaignId });
 
     // The customer ends where they started: charged, then refunded.
     const [wallet] = await db.select().from(wallets).where(eq(wallets.organizationId, tenant.organizationId));
@@ -159,15 +177,37 @@ describe("Bliply through the relay", () => {
     expect(report.alerts.some((a) => a.check === "provider_balance")).toBe(true);
   });
 
+  it("still refunds a refusal that arrived before the send result was saved", async () => {
+    // Accepted, and this number never gets a receipt of its own.
+    const { campaignId } = await sendCampaign([NO_RECEIPT]);
+    const [sent] = await items(campaignId);
+    const reference = sent!.partnerReference!;
+    const setReference = (partnerReference: string) =>
+      db.update(messageItems).set({ partnerReference }).where(eq(messageItems.id, sent!.id));
+
+    await setReference("not-saved-yet");
+    const early = signedReceipt({ reference, stat: "REJECTD", err: "007" });
+    expect((await ingestDeliveryEvent(early.body, early.headers, provider)).status).toBe("QUARANTINED");
+    await setReference(reference);
+
+    expect(await retryQuarantined(provider)).toBe(1);
+    const [item] = await items(campaignId);
+    expect(item).toMatchObject({ deliveryStatus: "UNDELIVERED", charged: false, errorCategory: "BALANCE", errorCode: "REJECTD:007" });
+    const [wallet] = await db.select().from(wallets).where(eq(wallets.organizationId, tenant.organizationId));
+    expect(wallet!.postedBalanceCentavos).toBe(100_000);
+
+    // Once only, and nothing is left for an operator.
+    expect(await retryQuarantined(provider)).toBe(0);
+    expect(await db.select().from(ledgerEntries).where(eq(ledgerEntries.type, "REFUND"))).toHaveLength(1);
+    expect(await db.select().from(providerEvents).where(eq(providerEvents.quarantined, true))).toHaveLength(0);
+  });
+
   it("does not refund twice when Bliply repeats a receipt", async () => {
     const { campaignId } = await sendCampaign([BALANCE]);
-    await until(() => ingested.length === 1);
-    const [item] = await items(campaignId);
+    const item = await settled(campaignId);
 
-    const body = JSON.stringify({ eventId: `${item!.partnerReference}:REJECTD`, reference: item!.partnerReference, stat: "REJECTD", err: "007" });
-    const ts = String(Math.floor(Date.now() / 1000));
-    const sig = `sha256=${createHmac("sha256", SECRET).update(`${ts}.${body}`).digest("hex")}`;
-    const again = await ingestDeliveryEvent(body, { "x-relay-timestamp": ts, "x-relay-signature": sig }, provider);
+    const repeat = signedReceipt({ reference: item.partnerReference!, stat: "REJECTD", err: "007" });
+    const again = await ingestDeliveryEvent(repeat.body, repeat.headers, provider);
     expect(again.status).toBe("DUPLICATE");
 
     const refunds = await db.select().from(ledgerEntries).where(eq(ledgerEntries.type, "REFUND"));

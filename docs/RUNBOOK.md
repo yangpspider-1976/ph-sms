@@ -60,10 +60,12 @@ The campaign stays open while any submission is unresolved. That is intentional.
 ## Quarantined delivery events
 
 A receipt arrived that matched no message. Usually timing — the receipt beat the
-submission response into the database.
+submission response into the database. Those are matched automatically at the end
+of the dispatch run, and again within 10 minutes by the worker (or by the next
+scheduled dispatch), so one that is still listed after that needs a look.
 
 ```bash
-# Re-attempt matching for anything quarantined.
+# Re-attempt matching now, without waiting for the sweep.
 node --conditions=react-server --import tsx -e "
   import('./src/server/jobs/delivery.ts').then(m => m.retryQuarantined().then(console.log))
 "

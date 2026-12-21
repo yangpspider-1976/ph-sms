@@ -154,6 +154,7 @@ describe("unknown submissions", () => {
         };
       },
       verifyAndMapDeliveryEvent: () => null,
+      mapDeliveryEvent: () => null,
     };
 
     const result = await submit([NUMBERS.ok(1)], "u2");

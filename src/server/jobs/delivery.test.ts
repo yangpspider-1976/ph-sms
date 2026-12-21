@@ -281,6 +281,69 @@ describe("unknown references", () => {
       .where(eq(providerEvents.externalEventId, "evt-retry"));
     expect(event[0]!.quarantined).toBe(false);
   });
+
+  // A fast provider's receipt can beat the write of our own send result.
+  it("applies a receipt that arrives while the send is still being saved", async () => {
+    class FastReceipts extends MockSmsProvider {
+      override async submitMessage(input: Parameters<MockSmsProvider["submitMessage"]>[0]) {
+        const result = await super.submitMessage(input);
+        if (result.outcome === "ACCEPTED") {
+          const early = callback({
+            eventId: `early-${result.reference}`,
+            reference: result.reference,
+            status: "DELIVERED",
+          });
+          const outcome = await ingestDeliveryEvent(early.body, early.headers, this);
+          expect(outcome.status).toBe("QUARANTINED");
+        }
+        return result;
+      }
+    }
+
+    const quote = await issueQuote({
+      organizationId: tenant.organizationId,
+      userId: tenant.userId,
+      senderIdentityId: tenant.senderIdentityId,
+      purpose: "INFORMATIONAL",
+      body: BODY,
+      rawRecipients: [NUMBERS.ok(3), NUMBERS.ok(4)],
+    });
+    ({ campaignId } = await submitCampaign({
+      quoteId: quote.id,
+      organizationId: tenant.organizationId,
+      userId: tenant.userId,
+      name: "Fast receipts",
+      idempotencyKey: "fast-receipts",
+    }));
+    await dispatchCampaign(campaignId, { provider: new FastReceipts() });
+
+    expect((await itemsOf()).map((i) => i.deliveryStatus)).toEqual(["DELIVERED", "DELIVERED"]);
+    const waiting = await db
+      .select()
+      .from(providerEvents)
+      .where(eq(providerEvents.quarantined, true));
+    expect(waiting).toHaveLength(0);
+  });
+
+  it("stops flagging an early event that turns out to change nothing", async () => {
+    const target = (await itemsOf())[0]!;
+    const reference = target.partnerReference!;
+    const setReference = (partnerReference: string) =>
+      db.update(messageItems).set({ partnerReference }).where(eq(messageItems.id, target.id));
+
+    await setReference("not-saved-yet");
+    const { body, headers } = callback({ eventId: "evt-pending", reference, status: "PENDING" });
+    expect((await ingestDeliveryEvent(body, headers, provider)).status).toBe("QUARANTINED");
+    await setReference(reference);
+
+    // Matched now, so it is no longer something for an operator to look into.
+    expect(await retryQuarantined(provider)).toBe(1);
+    const [event] = await db
+      .select()
+      .from(providerEvents)
+      .where(eq(providerEvents.externalEventId, "evt-pending"));
+    expect(event).toMatchObject({ quarantined: false, outcome: "NO_CHANGE", messageItemId: target.id });
+  });
 });
 
 describe("tenant safety", () => {

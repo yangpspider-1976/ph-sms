@@ -107,6 +107,12 @@ export interface SmsProvider {
     rawBody: string,
     headers: Record<string, string>,
   ): DeliveryEvent | null;
+
+  /**
+   * Maps a callback's parsed body without checking where it came from. On its
+   * own it is only for an event that was verified, stored and is applied later.
+   */
+  mapDeliveryEvent(payload: Record<string, unknown>): DeliveryEvent | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -224,22 +230,25 @@ export class MockSmsProvider implements SmsProvider {
     if (signature !== expected) return null;
 
     try {
-      const parsed = JSON.parse(rawBody) as Record<string, unknown>;
-      if (typeof parsed.eventId !== "string" || typeof parsed.reference !== "string") return null;
-      const status = String(parsed.status ?? "").toUpperCase();
-      if (!["DELIVERED", "UNDELIVERED", "EXPIRED", "PENDING", "ACCEPTED"].includes(status)) {
-        return null;
-      }
-      return {
-        externalEventId: parsed.eventId,
-        reference: parsed.reference,
-        status: status as DeliveryEvent["status"],
-        code: typeof parsed.code === "string" ? parsed.code : undefined,
-        occurredAt: parsed.occurredAt ? new Date(String(parsed.occurredAt)) : new Date(),
-      };
+      return this.mapDeliveryEvent(JSON.parse(rawBody) as Record<string, unknown>);
     } catch {
       return null;
     }
+  }
+
+  mapDeliveryEvent(payload: Record<string, unknown>): DeliveryEvent | null {
+    if (typeof payload.eventId !== "string" || typeof payload.reference !== "string") return null;
+    const status = String(payload.status ?? "").toUpperCase();
+    if (!["DELIVERED", "UNDELIVERED", "EXPIRED", "PENDING", "ACCEPTED"].includes(status)) {
+      return null;
+    }
+    return {
+      externalEventId: payload.eventId,
+      reference: payload.reference,
+      status: status as DeliveryEvent["status"],
+      code: typeof payload.code === "string" ? payload.code : undefined,
+      occurredAt: payload.occurredAt ? new Date(String(payload.occurredAt)) : new Date(),
+    };
   }
 
   /** Test helper: the delivery outcome this number is scripted to report. */
@@ -303,6 +312,11 @@ export class PartnerSmsProvider implements SmsProvider {
 
   verifyAndMapDeliveryEvent(): DeliveryEvent | null {
     throw new PartnerNotConfiguredError("no delivery-event authentication scheme");
+  }
+
+  /** It can verify no event, so none is ever stored for it to map. */
+  mapDeliveryEvent(): DeliveryEvent | null {
+    return null;
   }
 }
 

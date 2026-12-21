@@ -167,17 +167,17 @@ export class BliplySmsProvider implements SmsProvider {
     const b = Buffer.from(expected);
     if (a.length !== b.length || !timingSafeEqual(a, b)) return null;
 
-    let event: { eventId?: unknown; reference?: unknown; stat?: unknown; err?: unknown };
     try {
-      event = JSON.parse(rawBody);
+      return this.mapDeliveryEvent(JSON.parse(rawBody) as Record<string, unknown>);
     } catch {
       return null;
     }
-    if (typeof event.eventId !== "string" || typeof event.reference !== "string" || typeof event.stat !== "string") {
-      return null;
-    }
-    const err = typeof event.err === "string" ? event.err : "000";
-    return mapReceipt(event.eventId, event.reference, event.stat, err);
+  }
+
+  mapDeliveryEvent(payload: Record<string, unknown>): DeliveryEvent | null {
+    const { eventId, reference, stat, err } = payload;
+    if (typeof eventId !== "string" || typeof reference !== "string" || typeof stat !== "string") return null;
+    return mapReceipt(eventId, reference, stat, typeof err === "string" ? err : "000");
   }
 }
 

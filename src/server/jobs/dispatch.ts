@@ -21,6 +21,7 @@ import { isSuppressedNumber } from "@/server/domain/suppression";
 import { getSmsProvider, type SmsProvider } from "@/server/providers/sms";
 import { recordAudit } from "@/server/audit";
 import { nextWindowStart, withinWindow } from "@/server/domain/sending-hours";
+import { retryQuarantined } from "./delivery";
 
 /**
  * Campaign dispatch.
@@ -444,6 +445,8 @@ export async function dispatchCampaign(
   }
 
   await reconcileUnknown(campaignId, provider);
+  // The provider's receipt can be quicker than the write of its own reference.
+  await retryQuarantined(provider);
   await finishIfDone(campaignId);
   return summary;
 }

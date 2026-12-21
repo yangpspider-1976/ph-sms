@@ -1,5 +1,5 @@
 import "server-only";
-import { and, eq, isNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/server/db";
 import { messageItems, providerEvents } from "@/server/db/schema";
 import { getSmsProvider, type DeliveryEvent, type SmsProvider } from "@/server/providers/sms";
@@ -107,7 +107,8 @@ async function applyEvent(
     const finish = async (outcome: string) => {
       await tx
         .update(providerEvents)
-        .set({ messageItemId: item.id, outcome, processedAt: new Date() })
+        // Matched, so nothing is left for an operator, even if it came early.
+        .set({ messageItemId: item.id, outcome, processedAt: new Date(), quarantined: false })
         .where(
           and(
             eq(providerEvents.provider, providerName),
@@ -193,10 +194,17 @@ async function applyEvent(
 }
 
 /**
- * Re-tries quarantined events.
+ * Re-tries events that matched no message when they arrived, and returns how
+ * many now do.
  *
  * A receipt can legitimately arrive before the submission response was stored,
  * so "unknown reference" is often a timing problem rather than a bad event.
+ * Every dispatch run ends with this, and the worker (or the scheduled dispatch)
+ * repeats it for one that slipped in between.
+ *
+ * Each is mapped again from its stored payload, not rebuilt from the stored
+ * status: that alone would lose that the provider refused the message, and with
+ * it the customer's refund.
  */
 export async function retryQuarantined(
   provider: SmsProvider = getSmsProvider(),
@@ -212,24 +220,19 @@ export async function retryQuarantined(
         isNull(providerEvents.messageItemId),
       ),
     )
+    // Newest first, so events that never match cannot crowd out an early one.
+    .orderBy(desc(providerEvents.receivedAt))
     .limit(limit);
 
   let resolved = 0;
   for (const event of stuck) {
-    if (!event.reference || !event.mappedStatus) continue;
+    const mapped = provider.mapDeliveryEvent(event.payload);
+    if (!mapped) continue;
     const outcome = await applyEvent(provider.capabilities.name, {
-      externalEventId: event.externalEventId,
-      reference: event.reference,
-      status: event.mappedStatus as DeliveryEvent["status"],
+      ...mapped,
       occurredAt: event.occurredAt ?? event.receivedAt,
     });
-    if (outcome.status === "APPLIED") {
-      await db
-        .update(providerEvents)
-        .set({ quarantined: false })
-        .where(eq(providerEvents.id, event.id));
-      resolved += 1;
-    }
+    if (outcome.status !== "QUARANTINED" && outcome.status !== "CONFLICT") resolved += 1;
   }
   return resolved;
 }

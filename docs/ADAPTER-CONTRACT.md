@@ -91,6 +91,13 @@ raises the `provider_balance` alert.
 The **raw body** is passed unparsed, because signatures are computed over the
 exact bytes. Do not re-serialize before verifying.
 
+### `mapDeliveryEvent(payload)`
+
+The mapping half of the method above, without its check. An event that matched
+no message when it arrived is stored, and mapped again from its stored body once
+the message is known. Return `null` for a body it cannot read. Never call it on
+anything that was not verified first.
+
 ### What we need in writing from the partner
 
 - Base URLs for sandbox and production, and credentials for both

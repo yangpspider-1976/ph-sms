@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { drainDueJobs } from "@/server/jobs/dispatch";
-import { markMissingReceipts } from "@/server/jobs/delivery";
+import { markMissingReceipts, retryQuarantined } from "@/server/jobs/delivery";
 import { getEffectiveConfig } from "@/server/domain/app-config";
 import { isAuthorizedCron } from "@/server/security/cron";
 
@@ -25,6 +25,7 @@ export async function GET(request: Request): Promise<NextResponse> {
   }
 
   const ran = await drainDueJobs(`cron-${randomUUID().slice(0, 8)}`, BUDGET_MS);
+  await retryQuarantined();
   const noReceipt = await markMissingReceipts((await getEffectiveConfig()).deliveryReceiptCutoffHours);
   return NextResponse.json({ ok: true, ran, noReceipt }, { headers: { "Cache-Control": "no-store" } });
 }
