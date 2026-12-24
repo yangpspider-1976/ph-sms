@@ -382,7 +382,7 @@ export const enServerText = {
   senderIdTooShort: "A sender ID is at least 3 characters.",
   senderIdTooLong: "Alphanumeric sender IDs are at most 11 characters.",
   senderIdCharacters: "Use letters, numbers and single spaces only.",
-  explainSenderId: "Explain how this name relates to your registered business.",
+  explainSenderId: "Explain in at least 20 characters how this name relates to your registered business.",
   applicationNotValid: "That application is not valid.",
   alreadyApplied: (value: string) => `You have already applied for ${value}.`,
   notInThisMode: "Not available in this mode.",

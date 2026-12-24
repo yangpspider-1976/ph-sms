@@ -2468,7 +2468,7 @@ export const ko: Dictionary = {
     senderIdTooShort: "발신자 ID는 3자 이상이어야 합니다.",
     senderIdTooLong: "영문·숫자로 된 발신자 ID는 최대 11자입니다.",
     senderIdCharacters: "영문자, 숫자, 한 칸짜리 공백만 사용하세요.",
-    explainSenderId: "이 이름이 등록된 사업체와 어떤 관계인지 설명하세요.",
+    explainSenderId: "이 이름이 등록된 사업체와 어떤 관계인지 20자 이상으로 설명하세요.",
     applicationNotValid: "올바르지 않은 신청입니다.",
     alreadyApplied: (value: string) => `발신자 ID ${value}은(는) 이미 신청했습니다.`,
     notInThisMode: "이 모드에서는 사용할 수 없습니다.",
