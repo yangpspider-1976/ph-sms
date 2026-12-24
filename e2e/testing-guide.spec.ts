@@ -71,6 +71,118 @@ async function expectNoErrorPage(page: Page, path: string) {
   await expect(page.getByText(/Application error|Something went wrong|Page not found/i)).toHaveCount(0);
 }
 
+type Business = { email: string; password: string; company: string };
+
+/**
+ * Test 9 up to its last step: a business of its own, signed up, verified and
+ * approved, with an approved sender ID. Tests 21, 22 and 24 start from one, as
+ * the guide tells testers to, and the page is left signed in as its owner.
+ */
+async function newBusiness(page: Page): Promise<Business> {
+  const id = stamp();
+  const business = {
+    email: `tester.${id}@example.com`,
+    password: "TesterPass123!",
+    company: `Tester Trading ${id}`,
+  };
+
+  await page.goto("/login");
+  await page.getByRole("link", { name: "Create one" }).click();
+  await expect(page).toHaveURL(/\/signup/);
+
+  await page.getByLabel("Your name").fill("Guide Tester");
+  await page.getByLabel("Work email").fill(business.email);
+  await page.getByLabel("Password").fill(business.password);
+  await page.getByLabel("Registered business name").fill(business.company);
+  await page.getByLabel("SEC / DTI registration no.").fill(`TEST-${id}`);
+  await page.getByLabel("Business address").fill("1 Sample Street, Makati City");
+  await page.getByLabel("Industry").fill("Retail");
+  await page.locator("#expectedMonthlyMessages").fill("250");
+  await page.getByLabel("What do you intend to send?").fill("Order updates to our customers.");
+  await page.getByRole("button", { name: "Submit for review" }).click();
+  await expect(page).toHaveURL(/\/verify-email/);
+
+  const mine = page.getByRole("listitem").filter({ hasText: business.email });
+  await expect(mine).toBeVisible();
+  await mine.getByRole("link").click();
+  await expect(page.getByText("Your email address is verified.").first()).toBeVisible();
+
+  await login(page, business.email, business.password);
+  await expect(page.getByText("Your business is being reviewed").first()).toBeVisible();
+  await logout(page);
+
+  await login(page, "admin@phsms.test");
+  await page.goto("/admin/verification");
+  const row = page.locator("div.divide-y > div").filter({ hasText: business.company });
+  await expect(row).toBeVisible();
+  await row.getByRole("button", { name: `Record for ${business.company}` }).click();
+  await expect(page.getByText(`${business.company} is now Active.`)).toBeVisible();
+  await logout(page);
+
+  await login(page, business.email, business.password);
+  await expect(page).toHaveURL(/\/app\/dashboard/);
+  await expect(page.getByText("₱1,000.00").first()).toBeVisible();
+
+  await page.goto("/app/settings/senders");
+  await expect(page.getByText("You cannot send yet").first()).toBeVisible();
+  await page.getByLabel("Sender ID").fill(`T${id.slice(0, 7).toUpperCase()}`);
+  // Step 9 asks for 20 characters or more, and a shorter one is refused with that reason.
+  const relation = page.getByLabel("How does this relate to your business?");
+  await relation.fill("Our trading name.");
+  await page.getByRole("button", { name: "Apply for review" }).click();
+  await expect(
+    page.getByText("Explain in at least 20 characters how this name relates to your registered business."),
+  ).toBeVisible();
+  await relation.fill("It is our trading name.");
+  await page.getByRole("button", { name: "Apply for review" }).click();
+  await expect(page.getByText("Submitted for review").first()).toBeVisible();
+  await page.getByRole("button", { name: "Approve (demo)" }).click();
+  // The shortcut disappears once the approval is stored; "Approved" alone can
+  // match other text on the page before that happens.
+  await expect(page.getByTestId("demo-approve-sender")).toHaveCount(0);
+  await expect(page.getByText("You cannot send yet")).toHaveCount(0);
+
+  return business;
+}
+
+/**
+ * The business from Test 9, which Tests 21, 22 and 24 go on using, as the guide
+ * tells testers to. Sign-ups are limited to five an hour from one address, so a
+ * business of their own each would use the limit up. A test that finds none (it
+ * runs alone, or after a failure restarted the worker) makes one.
+ */
+let testNine: Business | undefined;
+
+async function testNineBusiness(page: Page): Promise<Business> {
+  if (!testNine) {
+    testNine = await newBusiness(page);
+  } else {
+    await login(page, testNine.email, testNine.password);
+  }
+  return testNine;
+}
+
+/** Reads a file the page downloads when `start` clicks something. */
+async function downloaded(page: Page, start: () => Promise<void>) {
+  const downloading = page.waitForEvent("download");
+  await start();
+  const download = await downloading;
+  return { name: download.suggestedFilename(), text: readFileSync(await download.path(), "utf8") };
+}
+
+/** The lines of a CSV file, without its byte order mark or a last empty line. */
+const csvLines = (text: string) => text.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+
+/**
+ * Opens an address as this page's user, from inside the page: Playwright's own
+ * request client leaves the secure session cookie out over plain http.
+ */
+const fetchAsUser = (page: Page, url: string) =>
+  page.evaluate(async (address) => {
+    const response = await fetch(address);
+    return { status: response.status, type: response.headers.get("content-type") ?? "" };
+  }, url);
+
 test.describe("Part A — core tests", () => {
   test("Test 1 — the public website", async ({ page }) => {
     await page.goto("/");
@@ -358,60 +470,7 @@ test.describe("Part A — core tests", () => {
 
 test.describe("Part B — extra tests", () => {
   test("Test 9 — a new business, from sign-up to first message", async ({ page }) => {
-    const id = stamp();
-    const email = `tester.${id}@example.com`;
-    const company = `Tester Trading ${id}`;
-    const password = "TesterPass123!";
-
-    await page.goto("/login");
-    await page.getByRole("link", { name: "Create one" }).click();
-    await expect(page).toHaveURL(/\/signup/);
-
-    await page.getByLabel("Your name").fill("Guide Tester");
-    await page.getByLabel("Work email").fill(email);
-    await page.getByLabel("Password").fill(password);
-    await page.getByLabel("Registered business name").fill(company);
-    await page.getByLabel("SEC / DTI registration no.").fill(`TEST-${id}`);
-    await page.getByLabel("Business address").fill("1 Sample Street, Makati City");
-    await page.getByLabel("Industry").fill("Retail");
-    await page.locator("#expectedMonthlyMessages").fill("250");
-    await page.getByLabel("What do you intend to send?").fill("Order updates to our customers.");
-    await page.getByRole("button", { name: "Submit for review" }).click();
-    await expect(page).toHaveURL(/\/verify-email/);
-
-    const mine = page.getByRole("listitem").filter({ hasText: email });
-    await expect(mine).toBeVisible();
-    await mine.getByRole("link").click();
-    await expect(page.getByText("Your email address is verified.").first()).toBeVisible();
-
-    await login(page, email, password);
-    await expect(page.getByText("Your business is being reviewed").first()).toBeVisible();
-    await logout(page);
-
-    await login(page, "admin@phsms.test");
-    await page.goto("/admin/verification");
-    const row = page.locator("div.divide-y > div").filter({ hasText: company });
-    await expect(row).toBeVisible();
-    await row.getByRole("button", { name: `Record for ${company}` }).click();
-    await expect(page.getByText(`${company} is now Active.`)).toBeVisible();
-    await logout(page);
-
-    await login(page, email, password);
-    await expect(page).toHaveURL(/\/app\/dashboard/);
-    await expect(page.getByText("₱1,000.00").first()).toBeVisible();
-
-    await page.goto("/app/settings/senders");
-    await expect(page.getByText("You cannot send yet").first()).toBeVisible();
-    await page.getByLabel("Sender ID").fill(`T${id.slice(0, 7).toUpperCase()}`);
-    await page.getByLabel("How does this relate to your business?").fill("It is our trading name.");
-    await page.getByRole("button", { name: "Apply for review" }).click();
-    await expect(page.getByText("Submitted for review").first()).toBeVisible();
-    await page.getByRole("button", { name: "Approve (demo)" }).click();
-    // The shortcut disappears once the approval is stored; "Approved" alone can
-    // match other text on the page before that happens.
-    await expect(page.getByTestId("demo-approve-sender")).toHaveCount(0);
-    await expect(page.getByText("You cannot send yet")).toHaveCount(0);
-
+    testNine = await newBusiness(page);
     await sendAndSettle(page, ["+639170000801"], "Welcome to Tester Trading.");
     await expect(page.getByRole("row").filter({ hasText: "0801" })).toContainText("Accepted by provider");
   });
@@ -629,5 +688,399 @@ test.describe("Part B — extra tests", () => {
     await login(page, "owner@demo.test");
     await sendAndSettle(page, ["+639170009002"], "Your booking is confirmed.");
     await expect(page.getByRole("row").filter({ hasText: "9002" })).toContainText("Accepted by provider");
+  });
+
+  test("Test 17 — personalised messages", async ({ page }) => {
+    await login(page, "owner@demo.test");
+    await page.goto("/app/contacts");
+    await page.getByLabel(/Choose a CSV file/).setInputFiles({
+      name: "branches-test.csv",
+      mimeType: "text/csv",
+      buffer: Buffer.from("Mobile No.,Given name,Branch\n09170000681,Carla,Makati\n09170000682,Dino,Cebu\n"),
+    });
+    await page.getByRole("button", { name: "Upload and preview" }).click();
+    await expect(page.getByText("Match your columns", { exact: true })).toBeVisible();
+    const readAs = (column: string) => page.getByLabel(`Import the column ${column} as`);
+    await expect(readAs("Mobile No.").locator("option:checked")).toHaveText("Mobile number");
+    await expect(readAs("Given name").locator("option:checked")).toHaveText("First name");
+    await expect(readAs("Branch").locator("option:checked")).toHaveText("Don't import");
+
+    await readAs("Branch").selectOption({ label: "Custom field 1" });
+    await page.getByRole("button", { name: "Preview with these columns" }).click();
+    await expect(page.getByText("2 rows read · 2 will be imported · 0 excluded")).toBeVisible();
+    await expect(page.getByText("How your columns were read").locator("xpath=../..")).toContainText(
+      /Branch\s*→\s*Custom field 1/,
+    );
+
+    await page.getByRole("button", { name: "Import 2 contacts" }).click();
+    await expect(page.getByText("Import complete").first()).toBeVisible();
+    await expect(page.getByText("Carla").first()).toBeVisible();
+    await expect(page.getByText("Dino").first()).toBeVisible();
+
+    const message = "Hi {{first_name}}, your order is ready at our {{custom_1}} branch.";
+    await page.goto("/app/send");
+    await page.getByLabel("Mobile numbers").fill("09170000681\n09170000682");
+    await page.getByRole("button", { name: "Continue to message" }).click();
+    await page.getByLabel("Message", { exact: true }).fill(message);
+    await expect(page.getByText(/Use \{\{first_name\}\}/).first()).toBeVisible();
+    await page.getByLabel("I am authorized to contact these recipients.").check();
+    await page.getByRole("button", { name: "Review message" }).click();
+
+    await expect(page.getByRole("heading", { name: "Personalized message samples" })).toBeVisible();
+    const carla = page.getByText("Hi Carla, your order is ready at our Makati branch.", { exact: true });
+    await expect(carla).toBeVisible();
+    await expect(page.getByText("Hi Dino, your order is ready at our Cebu branch.", { exact: true })).toBeVisible();
+    await expect(carla.locator("xpath=..")).toContainText("Longest message");
+
+    await page.getByRole("button", { name: "Send 2 messages" }).click();
+    await expect(page).toHaveURL(/\/app\/campaigns\/[0-9a-f-]+/);
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole("row").filter({ hasText: "0681" })).toContainText("Accepted by provider");
+      await expect(page.getByRole("row").filter({ hasText: "0682" })).toContainText("Accepted by provider");
+    }).toPass({ timeout: 45_000 });
+
+    // Not a saved contact, so it has no first name to fill in.
+    await composeSend(page, ["+639170000699"], message);
+    await expect(page.getByText("Some recipients are missing a required contact field.").first()).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Review and confirm" })).toHaveCount(0);
+  });
+
+  test("Test 18 — reports, and downloads in Korean", async ({ page }) => {
+    await login(page, "owner@demo.test");
+    // "Open Campaigns, then Reports": pointing at Campaigns in the menu shows its pages.
+    await page.getByRole("link", { name: "Campaigns", exact: true }).first().hover();
+    await page.getByRole("link", { name: "Reports", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/reports/);
+    for (const total of ["Campaigns", "Accepted", "Charged"]) {
+      await expect(page.locator("main").getByText(total, { exact: true }).first()).toBeVisible();
+    }
+
+    await page.getByLabel("Status").selectOption("FINISHED");
+    await page.getByRole("button", { name: "Apply filters" }).click();
+    await expect(page).toHaveURL(/status=FINISHED/);
+    const rows = page.locator("main tbody tr");
+    await expect(rows.first()).toBeVisible();
+    // The third column is the status.
+    const statuses = await rows.locator("td:nth-child(3)").allInnerTexts();
+    expect(statuses.length).toBeGreaterThan(0);
+    expect(new Set(statuses.map((status) => status.trim()))).toEqual(new Set(["Finished"]));
+
+    const report = await downloaded(page, () =>
+      page.getByRole("link", { name: "Download filtered report" }).click(),
+    );
+    expect(report.name).toMatch(/\.csv$/);
+    expect(csvLines(report.text)).toHaveLength(statuses.length + 1);
+
+    await page.getByLabel("Change language").first().selectOption("ko");
+    await page.getByRole("link", { name: "연락처", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/contacts/);
+    const contacts = await downloaded(page, () =>
+      page.getByRole("link", { name: "내보내기", exact: true }).first().click(),
+    );
+    expect(csvLines(contacts.text)[0]).toMatch(/^전화번호\(마스킹\),이름,성/);
+
+    await page.getByLabel("언어 변경").first().selectOption("en");
+    await expect(page.locator("html")).toHaveAttribute("lang", /^en/);
+  });
+
+  test("Test 19 — admin: prices and emails", async ({ page }) => {
+    await login(page, "admin@phsms.test");
+    await page.goto("/admin/pricing");
+    const current = page.locator("main").getByText("Current rate", { exact: true }).locator("xpath=..");
+    const row = page.getByRole("row").filter({ hasText: "Price per segment (centavos)" });
+    await expect(current).toContainText("₱1.00 per segment");
+    await expect(row).toContainText("100");
+
+    await row.getByRole("button", { name: "Change", exact: true }).click();
+    await row.getByRole("spinbutton").fill("125");
+    await row.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(row.getByText("125", { exact: true })).toBeVisible();
+    await expect(row).toContainText("Changed");
+    await expect(current).toContainText("₱1.25 per segment");
+
+    await row.getByRole("button", { name: "Restore default", exact: true }).click();
+    await expect(row.getByText("100", { exact: true })).toBeVisible();
+    await expect(current).toContainText("₱1.00 per segment");
+
+    await page.goto("/admin/emails");
+    await page.getByLabel("Email type").selectOption({ label: "Inquiry update for the customer" });
+    const subject = page.getByLabel("Subject", { exact: true });
+    const wording = page.locator("main").getByText(/^(Custom wording|Default wording)$/).first();
+    await expect(wording).toHaveText("Default wording");
+    await expect(subject).toHaveValue("Your bulk SMS inquiry: {{status}}");
+
+    await subject.fill("Update on your bulk SMS inquiry: {{status}}");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Saved. The next email of this kind uses this wording.").first()).toBeVisible();
+    await expect(wording).toHaveText("Custom wording");
+
+    await page.getByRole("button", { name: "Restore default", exact: true }).click();
+    await expect(subject).toHaveValue("Your bulk SMS inquiry: {{status}}");
+    await expect(wording).toHaveText("Default wording");
+
+    await page.goto("/admin");
+    const overview = await downloaded(page, () => page.getByRole("link", { name: "Export report" }).click());
+    expect(overview.name).toMatch(/\.csv$/);
+    // One row for each campaign of every business, not only one business's.
+    expect(overview.text).toContain("Demo Business");
+    expect(overview.text).toContain("Demo Retail");
+  });
+
+  test("Test 20 — save a message as a draft", async ({ page }) => {
+    await login(page, "owner@demo.test");
+    await page.goto("/app/send");
+    await page.getByLabel("Mobile numbers").fill("+639170000741");
+    await page.getByRole("button", { name: "Continue to message" }).click();
+    await page.getByLabel("Message", { exact: true }).fill("Draft test: your order ships tomorrow.");
+    await expect(page.getByText("38/160").first()).toBeVisible();
+
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page.getByText("Saved.", { exact: true })).toBeVisible();
+
+    await page.goto("/app/campaigns");
+    await expect(page.getByRole("heading", { name: "My drafts" })).toBeVisible();
+    // A draft opens Send SMS with itself; a sent campaign opens its own page.
+    const drafts = page.locator("main a[href*='draftId=']");
+    const draft = drafts.filter({ hasText: /^Send\b/ }).first();
+    await expect(draft).toBeVisible();
+    const name = (await draft.innerText()).trim();
+    const href = (await draft.getAttribute("href"))!;
+
+    await draft.click();
+    await expect(page.getByLabel("Mobile numbers")).toHaveValue("+639170000741");
+    await page.getByRole("button", { name: "Continue to message" }).click();
+    await expect(page.getByLabel("Message", { exact: true })).toHaveValue("Draft test: your order ships tomorrow.");
+
+    await page.getByLabel("I am authorized to contact these recipients.").check();
+    await page.getByRole("button", { name: "Review message" }).click();
+    await page.getByRole("button", { name: "Send 1 message" }).click();
+    await expect(page).toHaveURL(/\/app\/campaigns\/[0-9a-f-]+/);
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+    const campaign = new URL(page.url()).pathname;
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByRole("row").filter({ hasText: "0741" })).toContainText("Accepted by provider");
+    }).toPass({ timeout: 45_000 });
+
+    // Other sends in the same minute can have the same name, so go by address.
+    await page.goto("/app/campaigns");
+    await expect(page.locator(`main a[href="${campaign}"]`).first()).toBeVisible();
+    await expect(page.locator(`main a[href="${href}"]`)).toHaveCount(0);
+  });
+
+  test("Test 21 — forgotten password", async ({ page, browser }) => {
+    const business = await testNineBusiness(page);
+    await logout(page);
+
+    await page.getByRole("link", { name: "Reset your password" }).click();
+    await expect(page.getByRole("heading", { name: "Reset your password" })).toBeVisible();
+    await page.getByLabel("Email").fill(business.email);
+    await page.getByRole("button", { name: "Email me a reset link" }).click();
+    await expect(
+      page.getByText("If this email belongs to an active account, a reset link will arrive shortly."),
+    ).toBeVisible();
+
+    // The demo mail box is public, so it never shows a reset link.
+    const visitor = await browser.newContext();
+    const inbox = await visitor.newPage();
+    await inbox.goto("/verify-email");
+    await expect(
+      inbox.getByRole("listitem").filter({ hasText: business.email }).filter({ hasText: /reset/i }),
+    ).toHaveCount(0);
+    await visitor.close();
+
+    await page.goto("/reset-password?token=test");
+    await page.getByLabel("New password").fill("AnotherPass123!");
+    await page.getByRole("button", { name: "Save new password" }).click();
+    await expect(
+      page.getByText("This reset link is invalid or has expired. Request a new link.").first(),
+    ).toBeVisible();
+  });
+
+  test("Test 22 — spending limit for a business", async ({ page }) => {
+    const business = await testNineBusiness(page);
+    await logout(page);
+
+    const limits = async (daily: string) => {
+      await login(page, "admin@phsms.test");
+      await page.goto("/admin/customers");
+      const card = page.locator("div.divide-y > div").filter({ hasText: business.company });
+      const field = card.getByLabel("Daily spend limit (centavos)");
+      if (daily) {
+        await expect(field).toHaveValue("");
+        await expect(card.getByLabel("Monthly spend limit (centavos)")).toHaveValue("");
+      }
+      await field.fill(daily);
+      await card.getByRole("button", { name: "Update limits" }).click();
+      await expect(card.getByText("Limits updated.")).toBeVisible();
+      await logout(page);
+      await login(page, business.email, business.password);
+    };
+
+    await limits("100");
+    await composeSend(page, ["+639170000751", "+639170000752"], "Limit test message.");
+    await page.getByRole("button", { name: "Send 2 messages" }).click();
+    await expect(page.getByText("This send was not accepted").first()).toBeVisible();
+    await expect(
+      page.getByText("This send exceeds your daily spending limit. Reduce its cost or contact support.").first(),
+    ).toBeVisible();
+    await expect(page).toHaveURL(/\/app\/send/);
+    await logout(page);
+
+    await limits("");
+    await sendAndSettle(page, ["+639170000751", "+639170000752"], "Limit test message.");
+    await expect(page.getByRole("row").filter({ hasText: "0751" })).toContainText("Accepted by provider");
+    await expect(page.getByRole("row").filter({ hasText: "0752" })).toContainText("Accepted by provider");
+  });
+
+  test("Test 23 — abuse complaints", async ({ page }) => {
+    await login(page, "owner@demo.test");
+    await page.getByRole("link", { name: "Support", exact: true }).first().click();
+    await expect(page).toHaveURL(/\/app\/support/);
+    await page.getByLabel("What is this about?").fill("Customer says they never signed up.");
+    await page.getByLabel("Category").selectOption({ label: "Abuse complaint" });
+    await page
+      .getByLabel("What happened?")
+      .fill("A customer replied that they never agreed to receive our messages.");
+    await page.getByRole("button", { name: "Send request" }).click();
+    await expect(page.getByText("Request received").first()).toBeVisible();
+    const receipt = page.getByText(/^Your reference is REF-\w+\. We have emailed a copy to owner@demo\.test\.$/);
+    await expect(receipt).toBeVisible();
+    const reference = (await receipt.innerText()).match(/REF-\w+/)![0];
+    await logout(page);
+
+    await login(page, "admin@phsms.test");
+    await page.goto("/admin/abuse");
+    await expect(page.getByRole("heading", { name: "Abuse complaints" })).toBeVisible();
+    const queue = page.getByRole("navigation", { name: "Abuse complaints" });
+    const complaint = page.locator("details").filter({ hasText: reference });
+    await expect(complaint.locator("summary")).toContainText("Demo Business");
+
+    await complaint.locator("summary").click();
+    await expect(complaint).toContainText("A customer replied that they never agreed to receive our messages.");
+    await complaint.getByRole("button", { name: "Take this case" }).click();
+    await expect(page.locator("details").filter({ hasText: reference })).toHaveCount(0);
+
+    await queue.getByRole("link", { name: "Under review" }).click();
+    await expect(complaint.locator("summary")).toContainText("admin@phsms.test");
+    await complaint.locator("summary").click();
+    await complaint.getByRole("button", { name: "Resolve case" }).click();
+    await expect(page.locator("details").filter({ hasText: reference })).toHaveCount(0);
+
+    await queue.getByRole("link", { name: "Resolved" }).click();
+    await expect(complaint).toHaveCount(1);
+  });
+
+  test("Test 24 — documents for a sender ID", async ({ page }) => {
+    const PDF = Buffer.from("%PDF-1.4\n% sample page\n%%EOF\n", "latin1");
+    const sample = { name: "sample.pdf", mimeType: "application/pdf", buffer: PDF };
+    const sentence = "This is our second brand name.";
+    const business = await testNineBusiness(page);
+
+    // Through the menu, as the guide says. Wait for Settings to open: the page
+    // may already show a Sender identities tab, and a click there goes nowhere.
+    await page.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page).toHaveURL(/\/app\/settings$/);
+    await page.getByRole("link", { name: "Sender identities" }).click();
+    await expect(page).toHaveURL(/\/app\/settings\/senders/);
+    for (const box of [
+      "Authorization letter",
+      "SEC or DTI registration",
+      "General Information Sheet (GIS)",
+      "Valid IDs of the signatory",
+    ]) {
+      await expect(page.getByLabel(box, { exact: true })).toBeAttached();
+    }
+    await expect(page.getByText("Demo site: attach sample files only")).toBeVisible();
+
+    // This guide itself is the wrong kind of file.
+    await page.getByLabel("Sender ID").fill("TESTER02");
+    await page.getByLabel("How does this relate to your business?").fill(sentence);
+    const letter = page.getByLabel("Authorization letter", { exact: true });
+    await letter.setInputFiles({
+      name: "PH_SMS_Testing_Guide.docx",
+      mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      buffer: Buffer.from("PK not a real guide"),
+    });
+    await page.getByRole("button", { name: "Apply for review" }).click();
+    await expect(page.getByText("Not submitted")).toBeVisible();
+    await expect(page.getByText("PH_SMS_Testing_Guide.docx: Attach a PDF, JPG or PNG file.")).toBeVisible();
+    const papers = page.getByRole("group", { name: "Documents: TESTER02" });
+    await expect(papers).toHaveCount(0);
+
+    // The box now names the refused file, and offers another choice.
+    await expect(page.getByText("Choose a different file").first()).toBeVisible();
+    await letter.setInputFiles(sample);
+    await page.getByRole("button", { name: "Apply for review" }).click();
+    await expect(page.getByText("Submitted for review").first()).toBeVisible();
+    const entry = page.locator("div.divide-y > div").filter({ has: page.getByText("TESTER02", { exact: true }) });
+    await expect(entry.getByText("Awaiting review")).toBeVisible();
+    await expect(papers.getByRole("link")).toHaveText([/^sample\.pdf/]);
+    await expect(papers.getByText("Still needed: SEC or DTI registration, Valid IDs of the signatory.")).toBeVisible();
+
+    await papers.getByLabel("Add file: SEC or DTI registration").setInputFiles(sample);
+    await expect(papers.getByRole("link")).toHaveCount(2);
+    await papers.getByLabel("Add file: Valid IDs of the signatory").setInputFiles(sample);
+    await expect(papers.getByRole("link")).toHaveCount(3);
+    await expect(papers.getByText(/^Still needed/)).toHaveCount(0);
+
+    // Each file opens in a new tab.
+    const first = papers.getByRole("link").first();
+    await expect(first).toHaveAttribute("target", "_blank");
+    expect(await fetchAsUser(page, (await first.getAttribute("href"))!)).toEqual({
+      status: 200,
+      type: "application/pdf",
+    });
+
+    const idRow = papers
+      .locator("dl > div")
+      .filter({ has: page.locator("dt", { hasText: "Valid IDs of the signatory" }) });
+    await idRow.getByRole("button", { name: "Remove sample.pdf" }).click();
+    await expect(papers.getByRole("link")).toHaveCount(2);
+    await expect(idRow).toContainText("Not attached");
+    await expect(papers.getByText("Still needed: Valid IDs of the signatory.")).toBeVisible();
+    await logout(page);
+
+    await login(page, "admin@phsms.test");
+    await page.goto("/admin/senders");
+    await expect(page.getByText("Attached files are not checked for viruses.")).toBeVisible();
+    const card = page
+      .locator("div.divide-y > div")
+      .filter({ has: page.getByText("TESTER02", { exact: true }) })
+      .filter({ hasText: business.company });
+    await expect(card).toContainText(sentence);
+    await expect(card.getByRole("link")).toHaveCount(2);
+    await expect(card.getByText("Still needed: Valid IDs of the signatory.")).toBeVisible();
+    const file = card.getByRole("link").first();
+    await expect(file).toHaveAttribute("target", "_blank");
+    expect((await fetchAsUser(page, (await file.getAttribute("href"))!)).status).toBe(200);
+
+    await card.getByLabel("Decision").selectOption({ label: "Reject" });
+    await card.getByLabel("Reason").fill("The ID is missing.");
+    await card.getByRole("button", { name: "Record for TESTER02" }).click();
+    const decided = page.getByRole("row").filter({ hasText: "TESTER02" }).filter({ hasText: business.company });
+    await expect(decided).toContainText("Rejected");
+    await expect(decided).toContainText("2 documents");
+    await expect(decided).toContainText("The ID is missing.");
+    await expect(card).toHaveCount(0);
+    await logout(page);
+
+    await login(page, business.email, business.password);
+    await page.goto("/app/settings/senders");
+    await expect(entry.getByText("Rejected", { exact: true })).toBeVisible();
+    await expect(entry.getByText("The ID is missing.")).toBeVisible();
+    await expect(entry.getByText("You can apply again with the same name.")).toBeVisible();
+    await expect(papers.getByRole("link")).toHaveCount(2);
+    await expect(papers.getByRole("button")).toHaveCount(0);
+
+    await page.getByLabel("Sender ID").fill("TESTER02");
+    await page.getByLabel("How does this relate to your business?").fill(sentence);
+    await page.getByLabel("Valid IDs of the signatory", { exact: true }).setInputFiles(sample);
+    await page.getByRole("button", { name: "Apply for review" }).click();
+    await expect(entry.getByText("Awaiting review")).toBeVisible();
+    await expect(papers.getByRole("link")).toHaveCount(3);
+    await entry.getByRole("button", { name: "Approve (demo)" }).click();
+    await expect(entry.getByText("Approved", { exact: true })).toBeVisible();
   });
 });

@@ -1,6 +1,6 @@
 # Final defect report — demo feature completion
 
-Updated 2026-12-21 (Asia/Manila). Scope: the requested remaining demo features and
+Updated 2026-12-24 (Asia/Manila). Scope: the requested remaining demo features and
 handover documents, with later findings added as they were fixed. This is an
 engineering report; client UAT sign-off remains open. See
 [TEST-REPORT.md](TEST-REPORT.md) for final automated results.
@@ -31,6 +31,7 @@ engineering report; client UAT sign-off remains open. See
 | REV-05 | Found in review: the send page estimated with the built-in price, not the admin's | The page reads the settings in force, as the quote does |
 | UI-01 | Found in the testing-guide run of 2026-11-23 (Test 3 step 5): the message counter counted an emoji as one character, though the SMS, its segments and its price count two | The Send SMS counter, its phone preview and the template form show the units the SMS uses; the guide's wording for that step was corrected |
 | UI-02 | Found 2026-12-18: the Campaigns list showed 0 accepted and 0 delivered for every campaign. In a query without joins Drizzle leaves the table name off columns in a `sql` template, so the counting subquery compared a message's campaign with the message's own id | Counted with `$count` and ordinary conditions; a test with campaigns that have different counts, and a check of the list in the core browser journey. The campaign's own page, reports and exports were right |
+| UI-03 | Found 2026-12-24 while walking the new testing-guide Test 24: a sender ID explanation under 20 characters was refused with “Explain how this name relates to your registered business.”, which does not say what is wrong with a short one that does explain it | The message now says “Explain in at least 20 characters how this name relates to your registered business.”, in English and Korean. Guide Test 9 step 9 asks for 20 characters or more, and its browser check tries a shorter one first |
 | WR-01 | Found against the work request (2026-12-04): a campaign the content checks flagged was always released inside the organization, even where platform policy needs an admin decision (MSG-05) | A content-policy setting (off by default) that holds flagged campaigns for a Platform Admin, who releases or stops them with an incident note; tested |
 | WR-02 | Daily and monthly credit limits per organization were not enforced (administration controls) | Limits editable in Admin → Customers and checked when a campaign is submitted, including two sends competing for the same budget; tested |
 | WR-03 | Send SMS read an uploaded CSV differently from Contacts (REC-02) | The send flow uses the Contacts parser and column matching; quoted fields tested |
@@ -47,7 +48,7 @@ engineering report; client UAT sign-off remains open. See
 | ID | State / owner | Required next evidence |
 |---|---|---|
 | ENV-01 | Existing local `ph_sms` database is WIN1252; engineering/environment owner | Move preserved data to UTF-8 before saving Korean text there. This change did not reset or replace that database. Additive migration was applied; isolated test databases are UTF-8. |
-| UAT-01 | Gideon: pending (updated guide sent 2026-11-23) | Run the new Tests 17–19 and the changed steps in Tests 3, 5, 10 and 11 of the 20 November testing guide, and complete [UAT-CHECKLIST.md](UAT-CHECKLIST.md) |
+| UAT-01 | Gideon: pending (the 24 December guide is ready for his next run) | Run the 24 December testing guide, in which Tests 17–24 are new since his 11 November run, and complete [UAT-CHECKLIST.md](UAT-CHECKLIST.md). Claude ran Tests 17–19 on the live demo on 2026-11-23 and Test 24's checks on 2026-12-24; neither is human acceptance |
 | DESIGN-01 | Business owner: pending | Accept or return feedback on the design, including new pages |
 | A11Y-01 | Human accessibility review: pending | Real device and screen-reader review; automated axe/responsive tests are not a manual audit |
 | LIVE-01 | Explicitly deferred by user | Provider contracts/integrations, commercial/privacy approval, managed infrastructure, external email/alerts and sandbox UAT; see [implementation progress](../IMPLEMENTATION_STATUS.md) |

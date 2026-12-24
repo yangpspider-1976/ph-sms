@@ -1,7 +1,11 @@
 # Test report
 
-Updated 2026-12-21 (Asia/Manila), based on actual local runs with fresh test
-databases. On 2026-12-21 every check below was run again after three changes: the
+Updated 2026-12-24 (Asia/Manila), based on actual local runs with fresh test
+databases. On 2026-12-24 both suites, the build, the type check and the whitespace
+check were run again after Tests 17 to 24 of the testing guide were added to the
+browser suite and the message for a sender ID explanation under 20 characters was
+made clear (UI-03); there were no new migrations. On 2026-12-21 every check below
+was run again after three changes: the
 counts on the Campaigns list (UI-02), early delivery receipts (BLIPLY-03) and
 documents on sender ID applications (WR-06), all described in
 [FINAL-DEFECT-REPORT.md](FINAL-DEFECT-REPORT.md). On 2026-12-17 they were run
@@ -18,7 +22,7 @@ runs followed the review fixes of 2026-11-19 (see
 | Check | Result |
 |---|---|
 | Unit/integration suite (`npm test`) | **542 passed**, 42 files |
-| Browser suite (`npm run e2e`) | **89 passed**, 12 specs, Chromium, real PostgreSQL and mock worker |
+| Browser suite (`npm run e2e`) | **97 passed**, 12 specs, Chromium, real PostgreSQL and mock worker |
 | Production build | **Passed**, executed by the Playwright web-server setup before the successful browser run |
 | TypeScript (`npm run typecheck`) | **Passed** |
 | Patch whitespace (`git diff --check`) | **Passed** |
@@ -107,7 +111,7 @@ Earlier:
 The 12 specs cover accessibility, bulk inquiries, signup-to-send, exports,
 contact groups, localization, the newly completed features, responsive layout,
 scheduling/cancellation, sender ID documents, templates and the supplied testing
-guide (plus the
+guide, Tests 1 to 24 with only Test 16's slow cases left out (plus the
 suite's global setup/teardown are separate support files). Accessibility checks
 cover the new Reports, Pricing, Emails and Health pages. Phone/tablet checks
 assert no horizontal document overflow. Scheduling is checked with browser
@@ -115,7 +119,10 @@ zones Asia/Seoul and America/Los_Angeles while input remains Manila time.
 
 Initial browser failures exposed ambiguous old Message/Pipeline selectors and
 an outdated case-sensitive inquiry-confirmation assertion; those tests were
-updated to the new controls/wording. The latest complete run passed all 89.
+updated to the new controls/wording. The latest complete run passed all 97.
+The guide's Tests 21, 22 and 24 go on with the business Test 9 signs up, as the
+guide tells testers to: sign-ups are limited to five an hour from one address,
+and signing up a new business for each test used the limit up.
 
 ## What this does not prove
 
